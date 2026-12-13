@@ -179,7 +179,7 @@ function classify(name, sub) {
   if (EXT_EST.includes(e)) return 'estimate';
   return 'other';
 }
-const junk = n => { const l = n.toLowerCase(); return l.startsWith('~$') || l === 'thumbs.db' || l === 'desktop.ini' || ['tmp','skb','bak'].includes(extOf(l)); };
+const junk = n => { const l = n.toLowerCase(); return l.startsWith('.') || l.startsWith('~$') || l === 'thumbs.db' || l === 'desktop.ini' || ['tmp','skb','bak'].includes(extOf(l)); };
 const skipDir = n => /^[._]/.test(n) || norm(n) === 'ferum' || norm(n) === 'ферум';
 
 function toast(t, ms) {
@@ -296,7 +296,7 @@ async function scan() {
 
 // ---------- шапка ----------
 function headerHome() {
-  $('hdr').innerHTML = '<img src="icon-180.png" alt=""><div><div class="nm">ФЕРУМ</div><div class="sb">заказы</div></div>' +
+  $('hdr').innerHTML = '<img src="icon-180.png" alt=""><div><div class="nm">ФЕРУМ</div><div class="sb">заказы в работе</div></div>' +
     '<span class="sp"></span><button class="ib acc" id="hNew" aria-label="Новый заказ">+</button><button class="ib" id="hRef" aria-label="Обновить">⟳</button><button class="ib" id="hSet" aria-label="Настройки">⚙</button>';
   $('hNew').onclick = newOrder;
   $('hRef').onclick = () => { toast('Обновляю…', 1200); scan(); };
@@ -315,7 +315,7 @@ function render() {
   S.view = 'home';
   headerHome();
   if (!data) { $('main').innerHTML = '<div class="msg">Загрузка заказов с Яндекс Диска…</div>'; return; }
-  const opts = ['<option value="">Все направления (' + data.orders.length + ')</option>']
+  const opts = ['<option value="">Все в работе (' + data.orders.length + ')</option>']
     .concat(data.dirs.map(d => '<option value="' + esc(d.name) + '"' + (d.name === S.filter ? ' selected' : '') + '>' + esc(d.name) + ' (' + d.count + ')</option>'));
   $('main').innerHTML = '<div class="tools"><input id="q" type="search" placeholder="Поиск: заказчик, объект…" value="' + esc(S.query) + '">' +
     '<select id="flt">' + opts.join('') + '</select></div><div id="list"></div>';
@@ -333,7 +333,7 @@ function renderList() {
   const box = $('list'); if (!box || !data) return;
   const list = filtered();
   const h = [];
-  if (!data.orders.length) h.push('<div class="msg">Заказов пока нет. Нажмите «+», чтобы создать.</div>');
+  if (!data.orders.length) h.push('<div class="msg">Заказов в работе пока нет. На компьютере в «Ферум» откройте заказ и нажмите «★ В работу» — через несколько минут он появится здесь.</div>');
   else if (!list.length) h.push('<div class="msg">Ничего не найдено.</div>');
   let last = '';
   list.forEach(o => {
