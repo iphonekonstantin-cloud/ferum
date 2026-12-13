@@ -87,6 +87,15 @@
   .card input,.card select{width:100%;height:44px;padding:0 12px;border:1px solid #c7cdd4;border-radius:10px;font-size:16px;background:#fff;color:#1d2229}
   .card a{color:#2f6db5}
 
+  .chips{display:flex;flex-wrap:wrap;gap:8px}
+  .chipb{height:44px;padding:0 14px;border-radius:22px;border:1px solid #cfd5dc;background:#fff;font-size:15px;color:#39414b}
+  .chipb.on{background:#23282f;border-color:#23282f;color:#fff;font-weight:700}
+  .mu{display:flex;align-items:center;gap:8px}.mu input{flex:1}.mu span{color:#5b646e;font-size:15px;min-width:24px}
+  .hint2{font-style:normal;color:#8a939d;font-size:12px}
+  .xr{display:flex;gap:8px;align-items:center;margin-bottom:8px}.xr>input{flex:1.3}.xr .mu{flex:1}
+  .xdel{width:40px;height:44px;border:1px solid #e0a39c;background:#fff;color:#b03a2e;border-radius:10px;font-size:16px}
+  .card textarea{width:100%;padding:10px 12px;border:1px solid #c7cdd4;border-radius:10px;font-size:16px;font-family:inherit}
+  .card label.photo{display:flex;align-items:center;justify-content:center;margin:0;font-size:15px;color:#1d2229;height:50px}
   #toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 80px);transform:translateX(-50%);background:#23282f;color:#fff;padding:10px 16px;border-radius:20px;font-size:14px;z-index:20;max-width:90%;text-align:center}
   #dlg{position:fixed;inset:0;background:rgba(20,24,29,.55);z-index:15;display:flex;align-items:flex-end}
   #dlg .box{background:#fff;width:100%;border-radius:16px 16px 0 0;padding:18px 16px calc(env(safe-area-inset-bottom) + 16px)}
@@ -113,8 +122,8 @@ const COLORS = {'лестницы':'#e8742a','заборы':'#3c9a5f','воро�
 const EXTRA = ['#c0392b','#16a085','#b7950b','#7f8c8d','#d35400','#2c3e50'];
 const MON = ['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'];
 const MONF = ['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
-const TABS = [['drawing','Чертёж'],['contract','Договор'],['estimate','Смета'],['other','Прочее']];
-const CAT = {drawing:'Чертёж',contract:'Договор',estimate:'Смета',other:'Прочее'};
+const TABS = [['measure','Замер'],['drawing','Чертёж'],['contract','Договор'],['estimate','Смета'],['other','Прочее']];
+const CAT = {measure:'Замер',drawing:'Чертёж',contract:'Договор',estimate:'Смета',other:'Прочее'};
 const EXT_DRAW = 'skp layout dwg dxf pdf png jpg jpeg heic bmp gif tif tiff webp svg step stp ifc cdw frw m3d a3d'.split(' ');
 const EXT_CONTR = 'docx doc odt rtf pages'.split(' ');
 const EXT_EST = 'xlsx xlsm xls ods csv numbers'.split(' ');
@@ -164,6 +173,7 @@ function extColor(e) {
 }
 function classify(name, sub) {
   const n = norm(name), s = norm(sub || '');
+  if (s.includes('замер') || n.includes('замер')) return 'measure';
   if (s) {
     if (hasAny(s, ['договор','коммерческ']) || hasWord(s, 'кп')) return 'contract';
     if (hasAny(s, ['смет','материал','дефект','расчет'])) return 'estimate';
@@ -273,7 +283,7 @@ function termInfo(o) {
   return { text: base + 'осталось ' + n + ' ' + dayWord(n), color: '#1e7e45' };
 }
 function count(o) {
-  o.counts = { drawing: 0, contract: 0, estimate: 0, other: 0 };
+  o.counts = { measure: 0, drawing: 0, contract: 0, estimate: 0, other: 0 };
   for (const f of o.files) o.counts[f.cat]++;
 }
 async function loadFiles(o) {
@@ -310,7 +320,7 @@ async function scan() {
     // файлы каждого заказа — фоном
     await pool(d.orders.concat(d.specials).map(o => async () => {
       try { await loadFiles(o); } catch (e) { o.files = o.files || []; if (!o.counts) count(o); }
-      if (S.view === 'home') renderList(); else if (S.order && S.order.path === o.path) { S.order = o; renderOrder(); }
+      if (S.view === 'home') renderList(); else if (S.view === 'order' && S.order && S.order.path === o.path) { S.order = o; renderOrder(); }
     }), 6);
   } catch (e) {
     showError(e);
@@ -337,6 +347,7 @@ function render() {
   $('bar').classList.add('hidden');
   if (!TOKEN || S.view === 'settings') return renderSettings();
   if (S.view === 'order' && S.order) return renderOrder();
+  if (S.view === 'measure' && S.order) return renderMeasure();
   S.view = 'home';
   headerHome();
   if (!data) { $('main').innerHTML = '<div class="msg">Загрузка заказов с Яндекс Диска…</div>'; return; }
@@ -416,10 +427,11 @@ function renderOrder() {
   const ti = termInfo(o);
   if (ti) meta.push('<b style="color:' + ti.color + '">' + esc(ti.text) + '</b>');
   h.push('<div class="ohead" style="border-left-color:' + c + '"><div class="t">' + esc(o.special ? o.folderName : o.title) + '</div><div class="m">' + meta.join(' · ') + '</div></div>');
+  if (!o.special) h.push('<button class="btn acc full" id="goMeasure" style="margin-top:10px;height:50px;font-size:17px">📏 Замер на объекте</button>');
   h.push('<div class="tabs">');
   TABS.forEach(([k, t]) => {
     const n = o.counts ? o.counts[k] : 0;
-    if (k === 'other' && !n && S.tab !== 'other') return;
+    if ((k === 'other' || k === 'measure') && !n && S.tab !== k) return;
     h.push('<button class="tab' + (S.tab === k ? ' on' : '') + '" data-t="' + k + '">' + t + '<b>' + (o.counts ? n : '…') + '</b></button>');
   });
   h.push('<button class="tab del' + (S.tab === 'delete' ? ' on' : '') + '" data-t="delete">Удаление</button></div>');
@@ -554,10 +566,234 @@ function newOrder() {
       try { await api('PUT', '/resources', { path: dirPath }); } catch (e) { /* направление уже есть */ }
       await api('PUT', '/resources', { path });
     } catch (e) { $('nErr').innerHTML = '<div class="err">' + esc(/already exists|уже существует/i.test(e.message) ? 'Такая папка уже есть' : e.message) + '</div>'; $('nOk').textContent = 'Создать папку заказа'; return; }
-    toast('Заказ создан', 2000);
-    history.back();
-    setTimeout(scan, 300);
+    toast('Заказ создан — заполняем замер', 2500);
+    const o = makeOrder({ name: fname(), path, modified: new Date().toISOString() }, $('nDir').value, false);
+    o.files = []; count(o); o.dates = { start: '', end: '' };
+    S.order = o; S.view = 'order'; S.tab = 'measure';
+    history.replaceState({ v: 'order' }, '');
+    openMeasure(o);
+    setTimeout(scan, 500);
   };
+}
+
+// =====================================================================
+//  ЗАМЕРНЫЙ ЛИСТ: поля по типу изделия, всё в мм. Черновик — на телефоне,
+//  «Сохранить» — файл «Замер.html» в папку заказа (+ фото в «Фото замера»).
+// =====================================================================
+const COMMON = [['addr','Адрес объекта','txt'],['phone','Телефон заказчика','tel'],['who','Кто на объекте (имя)','txt']];
+const MTYPES = {
+  stair: ['Лестница', [
+    ['h','Высота от пола до пола (чистовые)','mm','','от чистового пола низа до чистового пола верха'],
+    ['slab','Толщина перекрытия','mm'],
+    ['ol','Проём в перекрытии — длина','mm'],
+    ['ow','Проём в перекрытии — ширина','mm'],
+    ['pl','Место внизу под лестницу — длина','mm'],
+    ['pw','Место внизу под лестницу — ширина','mm'],
+    ['form','Форма','sel',['Прямая','Г-образная 90°','П-образная 180°','С забежными ступенями','Винтовая']],
+    ['turn','Поворот','sel',['—','Налево','Направо']],
+    ['mw','Ширина марша','mm'],
+    ['frame','Каркас','sel',['Монокосоур','Два косоура','Ломаный косоур','Обсуждается']],
+    ['steps','Ступени','sel',['Дерево','Металл','Просечка (ПВЛ)','Под облицовку','Обсуждается']],
+    ['rail','Ограждение марша','sel',['Нет','С одной стороны','С двух сторон']],
+    ['top','Ограждение проёма наверху — длина','mm'],
+    ['wall','Стены (крепление)','sel',['Бетон','Кирпич','Газоблок','Дерево / брус','Каркас']],
+    ['floor','Чистовой пол','sel',['Уже есть','Будет — учесть толщину']],
+    ['ff','Толщина будущего пола','mm'],
+    ['obst','Помехи (окна, двери, котёл, батареи)','txt']]],
+  rail: ['Перила / ограждение', [
+    ['kind','Где','sel',['На лестницу','Балкон / терраса','Пандус','Вокруг проёма / шахты','Парапет']],
+    ['len','Общая длина','mm'],
+    ['seg','Участки по порядку (через запятую)','txt','','например: 2400, 1150, 3000'],
+    ['hgt','Высота ограждения','mm'],
+    ['corners','Углов / поворотов','num','шт'],
+    ['mount','Крепление','sel',['Сверху на основание','В торец (боковое)','К стене']],
+    ['base','Основание','sel',['Бетон','Металл','Дерево','Плитка / камень']],
+    ['fill','Заполнение','sel',['Вертикальные стойки','Горизонтальные ригели','Сетка','Стекло','Без заполнения']],
+    ['hand','Поручень','sel',['Труба круглая','Профильная труба','Дерево','Нержавейка']],
+    ['mat','Материал','sel',['Чёрный металл + покраска','Нержавейка','Комбинированный']],
+    ['color','Цвет покраски','txt']]],
+  fence: ['Забор', [
+    ['len','Общая длина','mm'],['hgt','Высота','mm'],['gates','Ворот','num','шт'],['wick','Калиток','num','шт'],
+    ['fill','Заполнение','sel',['Профлист','3D-сетка','Штакетник','Рабица','Жалюзи','Другое']],
+    ['step','Шаг столбов','mm'],
+    ['post','Столбы','sel',['Труба 60×60','Труба 80×80','Винтовые сваи','Другое']],
+    ['fund','Установка столбов','sel',['Бетонирование','Забивка','Винтовые сваи','Ленточный фундамент']],
+    ['relief','Перепад рельефа','mm'],
+    ['old','Демонтаж старого','sel',['Нет','Да']]]],
+  gate: ['Ворота / калитка', [
+    ['kind','Тип','sel',['Распашные','Откатные','Калитка','Ворота + калитка']],
+    ['ow','Ширина проёма (между столбами)','mm'],['hgt','Высота','mm'],
+    ['roll','Место под откат (для откатных)','mm'],
+    ['open','Открывание','sel',['Внутрь','Наружу']],
+    ['posts','Столбы','sel',['Есть, оставляем','Новые']],
+    ['psize','Сечение столбов','txt','','например: 80×80'],
+    ['fill','Заполнение','sel',['Профлист','3D-сетка','Штакетник','Как забор','Другое']],
+    ['auto','Автоматика','sel',['Нет','Да','Подготовить под автоматику']],
+    ['lock','Замок / засов','txt']]],
+  canopy: ['Навес / козырёк', [
+    ['len','Длина','mm'],['wid','Ширина (вылет)','mm'],['hhi','Высота высокой стороны','mm'],['hlo','Высота низкой стороны','mm'],
+    ['roof','Крыша','sel',['Односкатная','Двускатная','Арочная']],
+    ['cover','Кровля','sel',['Поликарбонат','Профлист','Металлочерепица','Мягкая кровля']],
+    ['sup','Опоры','sel',['На столбах','Примыкание к стене + столбы','Консольно к стене']],
+    ['posts','Столбов','num','шт'],
+    ['base','Основание','sel',['Грунт','Бетон / плитка','Сваи']]]],
+  pen: ['Вольер', [
+    ['len','Длина','mm'],['wid','Ширина','mm'],['hgt','Высота','mm'],
+    ['booth','Будка','sel',['Нет','Да']],['roof','Крыша','sel',['Нет','Над частью','Полностью']],
+    ['door','Ширина двери','mm'],['floor','Пол','sel',['Грунт','Бетон','Деревянный настил']],
+    ['fill','Заполнение','sel',['Пруток','Сетка','Профлист (глухие стенки)']]]],
+  other: ['Другое изделие', [
+    ['what','Что делаем','txt'],['len','Длина','mm'],['wid','Ширина','mm'],['hgt','Высота','mm']]]
+};
+const mKey = o => 'm.' + o.path;
+function guessType(o) {
+  const t = norm(o.folderName + ' ' + o.dir);
+  if (t.includes('перил') || t.includes('огражд')) return 'rail';
+  if (t.includes('навес') || t.includes('козыр')) return 'canopy';
+  if (t.includes('ворот') || t.includes('калит')) return 'gate';
+  if (t.includes('забор')) return 'fence';
+  if (t.includes('вольер')) return 'pen';
+  if (t.includes('лестниц')) return 'stair';
+  return 'other';
+}
+function loadM(o) {
+  let m = null;
+  try { m = JSON.parse(store.get(mKey(o), 'null')); } catch (e) {}
+  if (!m) m = { type: guessType(o), f: {}, extra: [], note: '', photos: 0, at: new Date().toISOString(), saved: '' };
+  return m;
+}
+function saveM(o, m) { store.set(mKey(o), JSON.stringify(m)); }
+const fmtMM = v => String(v).replace(/\s+/g, '').replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+
+function openMeasure(o) {
+  S.order = o; S.view = 'measure';
+  history.pushState({ v: 'measure' }, '');
+  window.scrollTo(0, 0);
+  renderMeasure();
+}
+
+function fieldHtml(f, val) {
+  const [k, label, kind, opt, hint] = f;
+  const v = val == null ? '' : val;
+  let inp;
+  if (kind === 'sel') inp = '<select data-k="' + k + '"><option value=""></option>' + opt.map(x => '<option' + (x === v ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + '</select>';
+  else if (kind === 'mm' || kind === 'num') inp = '<div class="mu"><input data-k="' + k + '" inputmode="numeric" pattern="[0-9 ]*" value="' + esc(v) + '"><span>' + (kind === 'mm' ? 'мм' : (opt || 'шт')) + '</span></div>';
+  else inp = '<input data-k="' + k + '" ' + (kind === 'tel' ? 'type="tel" inputmode="tel"' : 'type="text"') + ' value="' + esc(v) + '"' + (hint ? ' placeholder="' + esc(hint) + '"' : '') + '>';
+  return '<label>' + esc(label) + (hint && (kind === 'mm') ? ' <i class="hint2">' + esc(hint) + '</i>' : '') + '</label>' + inp;
+}
+
+function renderMeasure() {
+  const o = S.order, m = loadM(o);
+  headerBack('Замер', () => history.back());
+  const h = [];
+  h.push('<div class="ohead" style="border-left-color:' + color(o.dir) + '"><div class="t">' + esc(o.title) + '</div><div class="m">' + esc(o.cust || '') + (o.cust ? ' · ' : '') + esc(o.dir) + '</div></div>');
+  h.push('<div class="card"><h2>Что меряем</h2><div class="chips">' + Object.keys(MTYPES).map(t =>
+    '<button class="chipb' + (m.type === t ? ' on' : '') + '" data-mt="' + t + '">' + MTYPES[t][0] + '</button>').join('') + '</div></div>');
+  h.push('<div class="card"><h2>Объект</h2>' + COMMON.map(f => fieldHtml(f, m.f[f[0]])).join('') + '</div>');
+  h.push('<div class="card"><h2>' + esc(MTYPES[m.type][0]) + ' — размеры</h2>' + MTYPES[m.type][1].map(f => fieldHtml(f, m.f[f[0]])).join('') + '</div>');
+  h.push('<div class="card"><h2>Дополнительные размеры</h2><div id="extra">' + (m.extra || []).map((r, i) =>
+    '<div class="xr"><input data-xn="' + i + '" placeholder="что меряем" value="' + esc(r.n) + '"><div class="mu"><input data-xv="' + i + '" inputmode="numeric" value="' + esc(r.v) + '"><span>мм</span></div><button class="xdel" data-xd="' + i + '">✕</button></div>').join('') +
+    '</div><button class="btn full" id="xAdd">+ Добавить размер</button></div>');
+  h.push('<div class="card"><h2>Примечание</h2><textarea id="mNote" rows="4" placeholder="Особенности объекта, пожелания заказчика…">' + esc(m.note || '') + '</textarea></div>');
+  h.push('<div class="card"><h2>Фото с объекта</h2><p class="hint" style="padding:0 0 8px">Фото сразу уходят в папку заказа «Фото замера».' + (m.photos ? ' Уже загружено: <b>' + m.photos + '</b>.' : '') + '</p>' +
+    '<label class="btn full photo">📷 Сфотографировать / выбрать фото<input id="mPhoto" type="file" accept="image/*" multiple hidden></label><div id="phMsg" class="hint"></div></div>');
+  h.push('<p class="hint" id="mDraft" style="text-align:center">' + (m.saved ? 'Отправлено в заказ: ' + esc(m.saved) : 'Черновик сохраняется на телефоне автоматически') + '</p>');
+  $('main').innerHTML = h.join('');
+  $('bar').innerHTML = '<button class="btn acc full" id="mSave">Сохранить замер в заказ</button>';
+  $('bar').classList.remove('hidden');
+
+  const grab = () => {
+    if (S.view !== 'measure') return null;
+    const mm = loadM(o);
+    document.querySelectorAll('#main [data-k]').forEach(el => { const v = el.value.trim(); if (v) mm.f[el.dataset.k] = v; else delete mm.f[el.dataset.k]; });
+    mm.extra = [];
+    document.querySelectorAll('#main [data-xn]').forEach(el => { const i = el.dataset.xn; mm.extra.push({ n: el.value.trim(), v: (document.querySelector('[data-xv="' + i + '"]') || {}).value || '' }); });
+    mm.note = ($('mNote') || {}).value || '';
+    saveM(o, mm);
+    const d = $('mDraft'); if (d) d.textContent = 'Черновик сохранён на телефоне · ' + new Date().toTimeString().slice(0, 5);
+    return mm;
+  };
+  $('main').oninput = grab;
+  $('main').onchange = grab;
+  $('main').onclick = e => {
+    if (S.view !== 'measure') return;
+    const t = e.target;
+    if (t.dataset.mt) { const mm = grab(); mm.type = t.dataset.mt; saveM(o, mm); renderMeasure(); return; }
+    if (t.id === 'xAdd') { const mm = grab(); mm.extra.push({ n: '', v: '' }); saveM(o, mm); renderMeasure(); const xs = document.querySelectorAll('[data-xn]'); if (xs.length) xs[xs.length - 1].focus(); return; }
+    if (t.dataset.xd != null) { const mm = grab(); mm.extra.splice(+t.dataset.xd, 1); saveM(o, mm); renderMeasure(); return; }
+  };
+  $('mPhoto').onchange = e => uploadPhotos(o, [...e.target.files]);
+  $('mSave').onclick = async () => {
+    const mm = grab();
+    const b = $('mSave'); b.disabled = true; b.textContent = 'Отправляю…';
+    try {
+      await uploadBlob(o.path + '/Замер.html', new Blob([measureHtml(o, mm)], { type: 'text/html' }));
+      mm.saved = new Date().toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+      saveM(o, mm);
+      toast('Замер сохранён в заказ', 2500);
+      o.files = null; // перечитать файлы
+      history.back();
+    } catch (err) {
+      b.disabled = false; b.textContent = 'Сохранить замер в заказ';
+      toast('Не удалось отправить: ' + err.message + '. Черновик остался на телефоне — попробуйте позже.', 5000);
+    }
+  };
+}
+
+async function uploadBlob(path, blob) {
+  const j = await api('GET', '/resources/upload', { path, overwrite: 'true' });
+  let r;
+  try { r = await fetch(j.href, { method: 'PUT', body: blob }); }
+  catch (e) { throw new Error('нет связи'); }
+  if (!r.ok) throw new Error('ошибка ' + r.status);
+}
+
+async function shrink(file) {
+  try {
+    const bmp = await createImageBitmap(file);
+    const k = Math.min(1, 2048 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    return await new Promise(res => c.toBlob(b => res(b || file), 'image/jpeg', 0.85));
+  } catch (e) { return file; }
+}
+
+async function uploadPhotos(o, files) {
+  if (!files.length) return;
+  const msg = $('phMsg');
+  const dir = o.path + '/Фото замера';
+  try { await api('PUT', '/resources', { path: dir }); } catch (e) { /* уже есть */ }
+  let ok = 0, fail = 0;
+  const d = new Date(), stamp = d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '_' + pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds());
+  for (let i = 0; i < files.length; i++) {
+    if (msg) msg.textContent = 'Загружаю фото ' + (i + 1) + ' из ' + files.length + '…';
+    try { await uploadBlob(dir + '/Замер_' + stamp + '_' + (i + 1) + '.jpg', await shrink(files[i])); ok++; }
+    catch (e) { fail++; }
+  }
+  const mm = loadM(o); mm.photos = (mm.photos || 0) + ok; saveM(o, mm);
+  if (msg) msg.innerHTML = 'Загружено фото: <b>' + ok + '</b>' + (fail ? ' · не удалось: ' + fail + ' (нет связи — попробуйте ещё раз)' : '');
+  o.files = null;
+}
+
+function measureHtml(o, m) {
+  const row = (label, v, unit) => '<tr><td>' + esc(label) + '</td><td><b>' + esc(v) + '</b>' + (unit ? ' ' + unit : '') + '</td></tr>';
+  const val = (f) => { const v = m.f[f[0]]; if (!v) return ''; return row(f[1], f[2] === 'mm' ? fmtMM(v) : v, f[2] === 'mm' ? 'мм' : (f[2] === 'num' ? (f[3] || 'шт') : '')); };
+  const now = new Date().toLocaleString('ru-RU');
+  const T = MTYPES[m.type];
+  return '<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<title>Замер — ' + esc(o.title) + '</title><style>body{font:16px/1.45 "Segoe UI",Arial,sans-serif;color:#1d2229;max-width:760px;margin:24px auto;padding:0 16px}' +
+    'h1{font-size:24px;margin:0 0 4px}.sub{color:#5b646e;margin-bottom:18px}h2{font-size:17px;margin:22px 0 6px;border-bottom:3px solid #e8742a;padding-bottom:4px}' +
+    'table{width:100%;border-collapse:collapse}td{padding:7px 8px;border-bottom:1px solid #e3e7eb;vertical-align:top}td:first-child{color:#39414b;width:58%}' +
+    '.note{white-space:pre-wrap;background:#f6f7f9;padding:10px 12px;border-radius:6px}.foot{color:#8a939d;font-size:13px;margin-top:24px}</style></head><body>' +
+    '<h1>Замер: ' + esc(T[0]) + '</h1><div class="sub">' + esc(o.title) + (o.cust ? ' · ' + esc(o.cust) : '') + ' · ' + esc(o.dir) + '<br>Записан: ' + esc(now) + '</div>' +
+    '<h2>Объект</h2><table>' + COMMON.map(val).join('') + '</table>' +
+    '<h2>Размеры и параметры</h2><table>' + T[1].map(val).join('') +
+    (m.extra || []).filter(r => r.n || r.v).map(r => row(r.n || 'размер', fmtMM(r.v), r.v ? 'мм' : '')).join('') + '</table>' +
+    (m.note ? '<h2>Примечание</h2><div class="note">' + esc(m.note) + '</div>' : '') +
+    (m.photos ? '<h2>Фото</h2><p>Фото с объекта — в папке «Фото замера» (' + m.photos + ' шт).</p>' : '') +
+    '<div class="foot">Все размеры в миллиметрах. Ферум.</div>' +
+    '<script type="application/json" id="ferum-measure">' + JSON.stringify(m).replace(/</g, '\\u003c') + '<\/script></body></html>';
 }
 
 // ---------- нажатия ----------
@@ -569,9 +805,18 @@ $('main').addEventListener('click', e => {
   const s = t.closest('[data-s]'); if (s) { const p = s.dataset.s; S.sel.has(p) ? S.sel.delete(p) : S.sel.add(p); const y = scrollY; renderOrder(); scrollTo(0, y); return; }
   if (t.id === 'selAll') { const all = S.order.files.map(f => f.path); S.sel = S.sel.size === all.length ? new Set() : new Set(all); renderOrder(); return; }
   if (t.id === 'delOrder') { deleteOrder(); return; }
+  if (t.id === 'goMeasure') { openMeasure(S.order); return; }
 });
 $('bar').addEventListener('click', e => { if (e.target.id === 'delSel') deleteSelected(); });
-window.addEventListener('popstate', () => { if (S.view !== 'home' && S.view !== 'settings') goHome(); });
+window.addEventListener('popstate', () => {
+  if (S.view === 'measure' && S.order) {
+    const o = S.order; S.view = 'order'; $('bar').classList.add('hidden');
+    renderOrder();
+    if (!o.files) loadFiles(o).then(() => { if (S.view === 'order' && S.order === o) { if (o.counts.measure) S.tab = 'measure'; renderOrder(); prefetchLinks(o); } }).catch(() => {});
+    return;
+  }
+  if (S.view !== 'home' && S.view !== 'settings') goHome();
+});
 document.addEventListener('visibilitychange', () => { if (!document.hidden && TOKEN && S.view === 'home' && data) scan(); });
 
 // ---------- запуск ----------
