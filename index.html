@@ -39,6 +39,7 @@
   .item:active{background:#fbf4ee}
   .item .it{font-weight:700;font-size:16px;line-height:1.25}
   .item .ic{color:#5b646e;font-size:14px;margin-top:2px}
+  .term{font-size:14px;font-weight:700;margin-top:3px}
   .item .im{color:#8a939d;font-size:12.5px;margin-top:4px}
   .msg{text-align:center;color:#7b848e;padding:40px 16px}
   .err{background:#fdf1ef;border:1px solid #f3c9c3;color:#7a2a20;border-radius:10px;padding:12px;margin-bottom:10px;font-size:14px}
@@ -231,6 +232,11 @@ async function collect(path, sub, depth, out) {
   const subs = [];
   for (const it of items) {
     if (it.type === 'file') {
+      if (depth === 0 && it.name.startsWith('.ferum-srok_')) {
+        const m = /^\.ferum-srok_([\d-]+|none)_([\d-]+|none)$/.exec(it.name);
+        if (m) out.dates = { start: m[1] === 'none' ? '' : m[1], end: m[2] === 'none' ? '' : m[2] };
+        continue;
+      }
       if (junk(it.name)) continue;
       out.push({ name: it.name, path: it.path, sub, ext: extOf(it.name), size: it.size || 0, mod: new Date(it.modified), cat: classify(it.name, sub) });
     } else if (depth < 4 && !/^[._]/.test(it.name)) subs.push(it);
@@ -248,6 +254,24 @@ function makeOrder(it, dir, special) {
   const obj = parts.length > 1 ? parts.slice(1).join(' — ') : rest;
   return { folderName: name, path: it.path, dir, ym, hasDate: !!m, title: cap(obj || name), cust, mod, files: null, counts: null, special: !!special };
 }
+// ---------- сроки ----------
+const isoRu = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ''); return m ? m[3] + '.' + m[2] : ''; };
+function daysLeft(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ''); if (!m) return null;
+  const t = new Date(); const t0 = new Date(t.getFullYear(), t.getMonth(), t.getDate());
+  return Math.round((new Date(+m[1], +m[2] - 1, +m[3]) - t0) / 86400000);
+}
+function dayWord(n) { n = Math.abs(n); const a = n % 10, b = n % 100; if (a === 1 && b !== 11) return 'день'; if (a >= 2 && a <= 4 && (b < 12 || b > 14)) return 'дня'; return 'дней'; }
+function termInfo(o) {
+  const d = o.dates; if (!d) return null;
+  const s = d.start ? 'с ' + isoRu(d.start) : '';
+  if (!d.end) return { text: (s ? s + ' · ' : '') + 'срок не указан', color: '#8a939d' };
+  const n = daysLeft(d.end), base = (s ? s + ' ' : '') + 'до ' + isoRu(d.end) + ' · ';
+  if (n < 0) return { text: base + 'просрочено на ' + (-n) + ' ' + dayWord(n), color: '#c0392b' };
+  if (n === 0) return { text: base + 'сдать сегодня', color: '#c0392b' };
+  if (n <= 3) return { text: base + 'осталось ' + n + ' ' + dayWord(n), color: '#d35400' };
+  return { text: base + 'осталось ' + n + ' ' + dayWord(n), color: '#1e7e45' };
+}
 function count(o) {
   o.counts = { drawing: 0, contract: 0, estimate: 0, other: 0 };
   for (const f of o.files) o.counts[f.cat]++;
@@ -255,6 +279,7 @@ function count(o) {
 async function loadFiles(o) {
   const files = [];
   await collect(o.path, '', 0, files);
+  o.dates = files.dates || { start: '', end: '' };
   o.files = files; count(o);
 }
 
@@ -335,13 +360,13 @@ function renderList() {
   const h = [];
   if (!data.orders.length) h.push('<div class="msg">Заказов в работе пока нет. На компьютере в «Ферум» откройте заказ и нажмите «★ В работу» — через несколько минут он появится здесь.</div>');
   else if (!list.length) h.push('<div class="msg">Ничего не найдено.</div>');
-  let last = '';
-  list.forEach(o => {
-    if (o.ym !== last) { h.push('<div class="grp">' + esc(fmtMonF(o.ym)) + '</div>'); last = o.ym; }
-    const c = color(o.dir);
+  const key = o => (o.dates && o.dates.end) || '9999';
+  list.slice().sort((a, b) => key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0).forEach(o => {
+    const c = color(o.dir), ti = termInfo(o);
     h.push('<div class="item" data-p="' + esc(o.path) + '" style="border-left-color:' + c + '"><div class="it">' + esc(o.title) + '</div>' +
       (o.cust ? '<div class="ic">' + esc(o.cust) + '</div>' : '') +
-      '<div class="im"><span style="color:' + c + ';font-weight:700">' + esc(o.dir) + '</span> · ' + esc(fmtMon(o.ym)) +
+      (ti ? '<div class="term" style="color:' + ti.color + '">' + esc(ti.text) + '</div>' : '') +
+      '<div class="im"><span style="color:' + c + ';font-weight:700">' + esc(o.dir) + '</span>' +
       (o.files ? ' · файлов: ' + o.files.length : ' · …') + '</div></div>');
   });
   if (data.specials.length) {
@@ -388,6 +413,8 @@ function renderOrder() {
   if (!o.special) meta.push('<span style="color:' + c + ';font-weight:700">' + esc(o.dir) + '</span>');
   if (!o.special && o.hasDate) meta.push(esc(fmtMon(o.ym)));
   if (o.files) meta.push('файлов: ' + o.files.length);
+  const ti = termInfo(o);
+  if (ti) meta.push('<b style="color:' + ti.color + '">' + esc(ti.text) + '</b>');
   h.push('<div class="ohead" style="border-left-color:' + c + '"><div class="t">' + esc(o.special ? o.folderName : o.title) + '</div><div class="m">' + meta.join(' · ') + '</div></div>');
   h.push('<div class="tabs">');
   TABS.forEach(([k, t]) => {
