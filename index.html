@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ферум</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Ферум">
+<meta name="theme-color" content="#23282f">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<link rel="manifest" href="manifest.json">
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;min-width:0}
+  html,body{margin:0;height:100%}
+  body{font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#eef0f3;color:#1d2229;overscroll-behavior-y:none}
+  button,input,select{font:inherit}
+  button{cursor:pointer}
+  .hidden{display:none!important}
+
+  header{position:sticky;top:0;z-index:5;background:#23282f;border-bottom:3px solid #e8742a;color:#fff;
+         padding:calc(env(safe-area-inset-top) + 10px) 14px 10px;display:flex;align-items:center;gap:10px}
+  header img{width:38px;height:38px;border-radius:8px}
+  header .nm{font-weight:700;font-size:20px;letter-spacing:2px;line-height:1.1}
+  header .sb{font-size:11px;color:#9aa3ad;letter-spacing:.5px;white-space:nowrap}
+  header .sp{flex:1}
+  .ib{background:#343b44;border:1px solid #454d57;color:#e9ecef;border-radius:10px;height:40px;min-width:40px;padding:0 12px;font-size:15px}
+  .ib.acc{background:#e8742a;border-color:#e8742a;color:#fff;font-weight:700}
+  .back{background:none;border:0;color:#fff;font-size:28px;line-height:1;padding:0 6px 0 0;height:40px}
+  header .ttl{font-weight:700;font-size:17px;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+  main{padding:12px 12px calc(env(safe-area-inset-bottom) + 90px)}
+  .tools{display:flex;flex-direction:column;gap:8px;margin-bottom:10px}
+  .tools input,.tools select{width:100%;height:44px;padding:0 12px;border:1px solid #c7cdd4;border-radius:10px;background:#fff;font-size:16px;color:#1d2229}
+  .grp{font-size:12px;font-weight:700;color:#8a939d;text-transform:uppercase;letter-spacing:.8px;padding:14px 4px 6px}
+  .item{background:#fff;border-left:5px solid #999;border-radius:10px;padding:11px 12px;margin-bottom:8px;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+  .item:active{background:#fbf4ee}
+  .item .it{font-weight:700;font-size:16px;line-height:1.25}
+  .item .ic{color:#5b646e;font-size:14px;margin-top:2px}
+  .item .im{color:#8a939d;font-size:12.5px;margin-top:4px}
+  .msg{text-align:center;color:#7b848e;padding:40px 16px}
+  .err{background:#fdf1ef;border:1px solid #f3c9c3;color:#7a2a20;border-radius:10px;padding:12px;margin-bottom:10px;font-size:14px}
+
+  .ohead{background:#fff;border-left:6px solid #999;border-radius:10px;padding:12px 14px;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+  .ohead .t{font-size:19px;font-weight:700;line-height:1.25}
+  .ohead .m{color:#5b646e;font-size:14px;margin-top:4px}
+  .tabs{display:flex;gap:6px;overflow-x:auto;margin:12px -12px 10px;padding:0 12px;scrollbar-width:none}
+  .tabs::-webkit-scrollbar{display:none}
+  .tab{flex:none;height:40px;padding:0 14px;border-radius:20px;border:1px solid #cfd5dc;background:#fff;color:#39414b;font-size:15px;white-space:nowrap}
+  .tab b{display:inline-block;min-width:20px;margin-left:6px;padding:0 6px;border-radius:10px;background:#cfd5dc;font-size:12px;color:#39414b}
+  .tab.on{background:#23282f;border-color:#23282f;color:#fff;font-weight:700}
+  .tab.on b{background:#e8742a;color:#fff}
+  .tab.del{color:#b03a2e;border-color:#e0a39c}
+  .tab.del.on{background:#c0392b;border-color:#c0392b;color:#fff}
+
+  .files{background:#fff;border-radius:10px;overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+  .f{display:flex;align-items:center;gap:10px;padding:11px 12px;border-bottom:1px solid #eef0f3;color:inherit;text-decoration:none}
+  .f:last-child{border-bottom:0}
+  .f:active{background:#fbf4ee}
+  .ext{flex:none;width:48px;padding:4px 0;text-align:center;border-radius:5px;color:#fff;font-size:11px;font-weight:700}
+  .fn{flex:1}
+  .fn .n{font-weight:600;font-size:15px;line-height:1.25;overflow-wrap:anywhere}
+  .fn .s{color:#8a939d;font-size:12.5px;margin-top:2px}
+  .chev{color:#b8bec5;font-size:20px}
+  .f.sel{background:#fdf1ef}
+  .cb{flex:none;width:24px;height:24px;border-radius:6px;border:2px solid #b8bec5;display:flex;align-items:center;justify-content:center;color:#fff;font-size:15px;font-weight:700}
+  .f.sel .cb{background:#c0392b;border-color:#c0392b}
+  .hint{color:#7b848e;font-size:13px;padding:10px 4px}
+  .delinfo{background:#fdf1ef;border:1px solid #f3c9c3;color:#7a2a20;border-radius:10px;padding:10px 12px;font-size:14px;margin-bottom:10px}
+  .row{display:flex;gap:8px;margin-bottom:10px}
+  .btn{height:44px;padding:0 14px;border-radius:10px;border:1px solid #c7cdd4;background:#fff;color:#1d2229;font-size:15px}
+  .btn.red{background:#c0392b;border-color:#c0392b;color:#fff;font-weight:700}
+  .btn.red:disabled{background:#e3a59f;border-color:#e3a59f}
+  .btn.redline{color:#b03a2e;border-color:#e0a39c;width:100%;margin-top:18px}
+  .btn.acc{background:#e8742a;border-color:#e8742a;color:#fff;font-weight:700}
+  .btn.full{width:100%}
+  .bar{position:fixed;left:0;right:0;bottom:0;padding:10px 12px calc(env(safe-area-inset-bottom) + 10px);background:rgba(238,240,243,.96);border-top:1px solid #d5dae0}
+
+  .card{background:#fff;border-radius:12px;padding:16px;box-shadow:0 1px 2px rgba(0,0,0,.08);margin-bottom:12px}
+  .card h2{margin:0 0 8px;font-size:19px}
+  .card p,.card li{font-size:15px;color:#39414b}
+  .card ol{padding-left:20px;margin:8px 0}
+  .card label{display:block;font-size:13px;color:#5b646e;margin:12px 0 4px}
+  .card input,.card select{width:100%;height:44px;padding:0 12px;border:1px solid #c7cdd4;border-radius:10px;font-size:16px;background:#fff;color:#1d2229}
+  .card a{color:#2f6db5}
+
+  #toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 80px);transform:translateX(-50%);background:#23282f;color:#fff;padding:10px 16px;border-radius:20px;font-size:14px;z-index:20;max-width:90%;text-align:center}
+  #dlg{position:fixed;inset:0;background:rgba(20,24,29,.55);z-index:15;display:flex;align-items:flex-end}
+  #dlg .box{background:#fff;width:100%;border-radius:16px 16px 0 0;padding:18px 16px calc(env(safe-area-inset-bottom) + 16px)}
+  #dlg .box p{margin:0 0 14px;font-size:16px;white-space:pre-line}
+  #dlg .row{margin:0}
+  #dlg .row .btn{flex:1}
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header id="hdr"></header>
+<main id="main"><div class="msg">Загрузка…</div></main>
+<div id="bar" class="bar hidden"></div>
+<div id="toast" class="hidden"></div>
+<div id="dlg" class="hidden"><div class="box"><p id="dlgText"></p><div class="row"><button class="btn" id="dlgNo">Отмена</button><button class="btn red" id="dlgYes">Удалить</button></div></div></div>
+
+<script>
+{
+const API = 'https://cloud-api.yandex.net/v1/disk';
+const KNOWN = ['Лестницы','Заборы','Ворота и калитки','Вольеры','Прочие металлоконструкции'];
+const COLORS = {'лестницы':'#e8742a','заборы':'#3c9a5f','ворота и калитки':'#2f6db5','вольеры':'#8b5bb5','прочие металлоконструкции':'#5d7186'};
+const EXTRA = ['#c0392b','#16a085','#b7950b','#7f8c8d','#d35400','#2c3e50'];
+const MON = ['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'];
+const MONF = ['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
+const TABS = [['drawing','Чертёж'],['contract','Договор'],['estimate','Смета'],['other','Прочее']];
+const CAT = {drawing:'Чертёж',contract:'Договор',estimate:'Смета',other:'Прочее'};
+const EXT_DRAW = 'skp layout dwg dxf pdf png jpg jpeg heic bmp gif tif tiff webp svg step stp ifc cdw frw m3d a3d'.split(' ');
+const EXT_CONTR = 'docx doc odt rtf pages'.split(' ');
+const EXT_EST = 'xlsx xlsm xls ods csv numbers'.split(' ');
+const EXT_IMG = 'png jpg jpeg heic bmp gif webp'.split(' ');
+
+// ---------- настройки (только на этом телефоне) ----------
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('ferum.' + k); return v === null ? d : v; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('ferum.' + k, v); } catch (e) {} },
+  del(k) { try { localStorage.removeItem('ferum.' + k); } catch (e) {} }
+};
+let TOKEN = store.get('token', '');
+let ROOT = store.get('root', 'disk:/Claude');
+
+const S = { view: 'home', filter: store.get('filter', ''), query: '', order: null, tab: 'drawing', sel: new Set(), links: {} };
+let data = null;      // {dirs, orders, specials}
+let loading = false;
+let dirMap = {};
+
+// ---------- помощники ----------
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm = s => String(s).toLowerCase().replace(/ё/g, 'е');
+const pad = n => String(n).padStart(2, '0');
+const extOf = n => { const i = n.lastIndexOf('.'); return i > 0 ? n.slice(i + 1).toLowerCase() : ''; };
+const hasWord = (s, w) => new RegExp('(^|[^а-яa-z0-9])' + w + '([^а-яa-z0-9]|$)').test(s);
+const hasAny = (s, l) => l.some(x => s.includes(x));
+const fmtMon = ym => { const m = /^(\d{4})-(\d{2})$/.exec(ym); return m ? MON[+m[2] - 1] + ' ' + m[1] : ym; };
+const fmtMonF = ym => { const m = /^(\d{4})-(\d{2})$/.exec(ym); return m ? MONF[+m[2] - 1] + ' ' + m[1] : ym; };
+const fmtDate = d => pad(d.getDate()) + '.' + pad(d.getMonth() + 1) + '.' + d.getFullYear();
+const fmtSize = b => b < 1024 ? b + ' Б' : b < 1048576 ? Math.round(b / 1024) + ' КБ' : (b / 1048576).toFixed(1) + ' МБ';
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+function color(dir) {
+  const k = norm(dir);
+  if (COLORS[k]) return COLORS[k];
+  if (!dirMap[k]) dirMap[k] = EXTRA[Object.keys(dirMap).length % EXTRA.length];
+  return dirMap[k];
+}
+function extColor(e) {
+  if (e === 'skp' || e === 'layout') return '#c0392b';
+  if (['dwg','dxf','cdw','frw'].includes(e)) return '#2f6db5';
+  if (e === 'pdf') return '#b03a2e';
+  if (EXT_EST.includes(e)) return '#1e7e45';
+  if (EXT_CONTR.includes(e)) return '#2b5797';
+  if (EXT_IMG.includes(e)) return '#8b5bb5';
+  return '#8a939d';
+}
+function classify(name, sub) {
+  const n = norm(name), s = norm(sub || '');
+  if (s) {
+    if (hasAny(s, ['договор','коммерческ']) || hasWord(s, 'кп')) return 'contract';
+    if (hasAny(s, ['смет','материал','дефект','расчет'])) return 'estimate';
+    if (hasAny(s, ['чертеж','эскиз','модел','схем','рендер','скрин'])) return 'drawing';
+  }
+  if (hasAny(n, ['договор','коммерческ']) || hasWord(n, 'кп')) return 'contract';
+  if (hasAny(n, ['смет','материал','дефект','расчет','калькул','спецификац','закуп','прайс']) || hasWord(n, 'да') || hasWord(n, 'мк') ||
+      n.includes('приложение 4') || n.includes('приложение 5')) return 'estimate';
+  if (hasWord(n, 'счет') || hasWord(n, 'акт') || hasWord(n, 'упд') || hasAny(n, ['счет-','счет_','кс-2','кс-3','кс2','кс3','доверенн'])) return 'contract';
+  if (hasAny(n, ['чертеж','эскиз','модел','схем','рендер','развертк','раскрой'])) return 'drawing';
+  const e = extOf(name);
+  if (EXT_DRAW.includes(e)) return 'drawing';
+  if (EXT_CONTR.includes(e)) return 'contract';
+  if (EXT_EST.includes(e)) return 'estimate';
+  return 'other';
+}
+const junk = n => { const l = n.toLowerCase(); return l.startsWith('~$') || l === 'thumbs.db' || l === 'desktop.ini' || ['tmp','skb','bak'].includes(extOf(l)); };
+const skipDir = n => /^[._]/.test(n) || norm(n) === 'ferum' || norm(n) === 'ферум';
+
+function toast(t, ms) {
+  const el = $('toast'); el.textContent = t; el.classList.remove('hidden');
+  clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.add('hidden'), ms || 2500);
+}
+function ask(text, yes) {
+  return new Promise(res => {
+    $('dlgText').textContent = text; $('dlgYes').textContent = yes || 'Удалить';
+    $('dlg').classList.remove('hidden');
+    $('dlgYes').onclick = () => { $('dlg').classList.add('hidden'); res(true); };
+    $('dlgNo').onclick = () => { $('dlg').classList.add('hidden'); res(false); };
+  });
+}
+
+// ---------- Яндекс Диск ----------
+async function api(method, path, params) {
+  const u = new URL(API + path);
+  for (const k in params || {}) u.searchParams.set(k, params[k]);
+  let r;
+  try { r = await fetch(u, { method, headers: { Authorization: 'OAuth ' + TOKEN, Accept: 'application/json' } }); }
+  catch (e) { throw new Error('Нет связи с Яндекс Диском. Проверьте интернет.'); }
+  if (r.status === 401) { const e = new Error('Ключ Яндекс Диска не подходит или устарел. Откройте настройки ⚙ и вставьте новый.'); e.auth = true; throw e; }
+  if (r.status === 404) { const e = new Error('Папка не найдена: ' + (params && params.path || '')); e.nf = true; throw e; }
+  if (r.status === 204) return null;
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok && r.status !== 201 && r.status !== 202) throw new Error(j.description || j.message || ('Ошибка Яндекс Диска ' + r.status));
+  return j;
+}
+const FIELDS = '_embedded.items.name,_embedded.items.type,_embedded.items.path,_embedded.items.size,_embedded.items.modified,_embedded.total';
+async function listDir(path) {
+  const out = []; let offset = 0;
+  for (;;) {
+    const j = await api('GET', '/resources', { path, limit: 500, offset, fields: FIELDS, sort: 'name' });
+    const items = (j._embedded && j._embedded.items) || [];
+    out.push(...items);
+    offset += items.length;
+    if (!items.length || offset >= ((j._embedded && j._embedded.total) || 0)) break;
+  }
+  return out;
+}
+async function pool(tasks, n) {
+  let i = 0;
+  const run = async () => { while (i < tasks.length) { const t = tasks[i++]; await t(); } };
+  await Promise.all(Array.from({ length: Math.min(n, tasks.length) }, run));
+}
+async function collect(path, sub, depth, out) {
+  const items = await listDir(path);
+  const subs = [];
+  for (const it of items) {
+    if (it.type === 'file') {
+      if (junk(it.name)) continue;
+      out.push({ name: it.name, path: it.path, sub, ext: extOf(it.name), size: it.size || 0, mod: new Date(it.modified), cat: classify(it.name, sub) });
+    } else if (depth < 4 && !/^[._]/.test(it.name)) subs.push(it);
+  }
+  for (const d of subs) await collect(d.path, sub ? sub + '/' + d.name : d.name, depth + 1, out);
+}
+function makeOrder(it, dir, special) {
+  const name = it.name;
+  const m = /^(\d{4})[-.](\d{1,2})\s*(.*)$/.exec(name);
+  const mod = new Date(it.modified);
+  const ym = m ? m[1] + '-' + pad(m[2]) : mod.getFullYear() + '-' + pad(mod.getMonth() + 1);
+  const rest = m ? m[3].trim() : name;
+  const parts = rest.split(/\s+[—–-]\s+/);
+  const cust = parts.length > 1 ? parts[0] : '';
+  const obj = parts.length > 1 ? parts.slice(1).join(' — ') : rest;
+  return { folderName: name, path: it.path, dir, ym, hasDate: !!m, title: cap(obj || name), cust, mod, files: null, counts: null, special: !!special };
+}
+function count(o) {
+  o.counts = { drawing: 0, contract: 0, estimate: 0, other: 0 };
+  for (const f of o.files) o.counts[f.cat]++;
+}
+async function loadFiles(o) {
+  const files = [];
+  await collect(o.path, '', 0, files);
+  o.files = files; count(o);
+}
+
+async function scan() {
+  if (loading) return;
+  loading = true;
+  try {
+    const top = await listDir(ROOT);
+    const d = { dirs: [], orders: [], specials: [] };
+    const dirs = top.filter(x => x.type === 'dir' && !(norm(x.name) === 'ferum' || norm(x.name) === 'ферум' || x.name.startsWith('.')));
+    await pool(dirs.map(x => async () => {
+      if (x.name.startsWith('_') || norm(x.name).startsWith('общее')) { d.specials.push(makeOrder(x, x.name, true)); return; }
+      const subs = await listDir(x.path);
+      const ord = subs.filter(s => s.type === 'dir' && !skipDir(s.name)).map(s => makeOrder(s, x.name, false));
+      d.dirs.push({ name: x.name, count: ord.length });
+      d.orders.push(...ord);
+    }), 5);
+    const ki = n => { const i = KNOWN.findIndex(k => norm(k) === norm(n)); return i < 0 ? 99 : i; };
+    d.dirs.sort((a, b) => ki(a.name) - ki(b.name) || a.name.localeCompare(b.name, 'ru'));
+    d.orders.sort((a, b) => a.ym === b.ym ? b.mod - a.mod : (a.ym < b.ym ? 1 : -1));
+    // перенести уже известные файлы, чтобы не мигало
+    if (data) {
+      const old = {}; for (const o of data.orders.concat(data.specials)) old[o.path] = o;
+      for (const o of d.orders.concat(d.specials)) if (old[o.path] && old[o.path].files) { o.files = old[o.path].files; o.counts = old[o.path].counts; }
+    }
+    data = d;
+    render();
+    // файлы каждого заказа — фоном
+    await pool(d.orders.concat(d.specials).map(o => async () => {
+      try { await loadFiles(o); } catch (e) { o.files = o.files || []; if (!o.counts) count(o); }
+      if (S.view === 'home') renderList(); else if (S.order && S.order.path === o.path) { S.order = o; renderOrder(); }
+    }), 6);
+  } catch (e) {
+    showError(e);
+  } finally {
+    loading = false;
+  }
+}
+
+// ---------- шапка ----------
+function headerHome() {
+  $('hdr').innerHTML = '<img src="icon-180.png" alt=""><div><div class="nm">ФЕРУМ</div><div class="sb">заказы</div></div>' +
+    '<span class="sp"></span><button class="ib acc" id="hNew" aria-label="Новый заказ">+</button><button class="ib" id="hRef" aria-label="Обновить">⟳</button><button class="ib" id="hSet" aria-label="Настройки">⚙</button>';
+  $('hNew').onclick = newOrder;
+  $('hRef').onclick = () => { toast('Обновляю…', 1200); scan(); };
+  $('hSet').onclick = () => { S.view = 'settings'; render(); };
+}
+function headerBack(title, onBack) {
+  $('hdr').innerHTML = '<button class="back" id="hBack" aria-label="Назад">‹</button><div class="ttl">' + esc(title) + '</div><span class="sp"></span>';
+  $('hBack').onclick = onBack;
+}
+
+// ---------- экраны ----------
+function render() {
+  $('bar').classList.add('hidden');
+  if (!TOKEN || S.view === 'settings') return renderSettings();
+  if (S.view === 'order' && S.order) return renderOrder();
+  S.view = 'home';
+  headerHome();
+  if (!data) { $('main').innerHTML = '<div class="msg">Загрузка заказов с Яндекс Диска…</div>'; return; }
+  const opts = ['<option value="">Все направления (' + data.orders.length + ')</option>']
+    .concat(data.dirs.map(d => '<option value="' + esc(d.name) + '"' + (d.name === S.filter ? ' selected' : '') + '>' + esc(d.name) + ' (' + d.count + ')</option>'));
+  $('main').innerHTML = '<div class="tools"><input id="q" type="search" placeholder="Поиск: заказчик, объект…" value="' + esc(S.query) + '">' +
+    '<select id="flt">' + opts.join('') + '</select></div><div id="list"></div>';
+  $('q').oninput = e => { S.query = e.target.value; renderList(); };
+  $('flt').onchange = e => { S.filter = e.target.value; store.set('filter', S.filter); renderList(); };
+  renderList();
+}
+
+function filtered() {
+  const words = norm(S.query.trim()).split(/\s+/).filter(Boolean);
+  return data.orders.filter(o => (!S.filter || o.dir === S.filter) && words.every(w => norm(o.folderName + ' ' + o.dir).includes(w)));
+}
+
+function renderList() {
+  const box = $('list'); if (!box || !data) return;
+  const list = filtered();
+  const h = [];
+  if (!data.orders.length) h.push('<div class="msg">Заказов пока нет. Нажмите «+», чтобы создать.</div>');
+  else if (!list.length) h.push('<div class="msg">Ничего не найдено.</div>');
+  let last = '';
+  list.forEach(o => {
+    if (o.ym !== last) { h.push('<div class="grp">' + esc(fmtMonF(o.ym)) + '</div>'); last = o.ym; }
+    const c = color(o.dir);
+    h.push('<div class="item" data-p="' + esc(o.path) + '" style="border-left-color:' + c + '"><div class="it">' + esc(o.title) + '</div>' +
+      (o.cust ? '<div class="ic">' + esc(o.cust) + '</div>' : '') +
+      '<div class="im"><span style="color:' + c + ';font-weight:700">' + esc(o.dir) + '</span> · ' + esc(fmtMon(o.ym)) +
+      (o.files ? ' · файлов: ' + o.files.length : ' · …') + '</div></div>');
+  });
+  if (data.specials.length) {
+    h.push('<div class="grp">Служебные папки</div>');
+    data.specials.forEach(o => h.push('<div class="item" data-p="' + esc(o.path) + '" style="border-left-color:#9aa3ad"><div class="it">' +
+      esc(o.folderName.replace(/^_/, '').replace(/\s*\(.*$/, '')) + '</div><div class="im">' + (o.files ? 'файлов: ' + o.files.length : '…') + '</div></div>'));
+  }
+  box.innerHTML = h.join('');
+}
+
+function findOrder(p) { return data && data.orders.concat(data.specials).find(o => o.path === p); }
+
+async function openOrder(o) {
+  S.order = o; S.view = 'order'; S.sel = new Set();
+  S.tab = 'drawing';
+  if (o.counts) S.tab = (['drawing','contract','estimate','other'].find(k => o.counts[k]) || 'drawing');
+  window.scrollTo(0, 0);
+  history.pushState({ v: 'order' }, '');
+  renderOrder();
+  if (!o.files) { try { await loadFiles(o); } catch (e) { showError(e); return; } if (S.order === o) { S.tab = (['drawing','contract','estimate','other'].find(k => o.counts[k]) || 'drawing'); renderOrder(); } }
+  prefetchLinks(o);
+}
+
+// ссылки на скачивание берём заранее, чтобы файл открывался с одного нажатия
+async function prefetchLinks(o) {
+  const need = (o.files || []).filter(f => !S.links[f.path]);
+  await pool(need.map(f => async () => {
+    try { const j = await api('GET', '/resources/download', { path: f.path }); S.links[f.path] = j.href; }
+    catch (e) {}
+    const a = document.querySelector('a.f[data-f="' + CSS.escape(f.path) + '"]');
+    if (a && S.links[f.path]) { a.href = S.links[f.path]; a.classList.remove('wait'); }
+  }), 5);
+}
+
+function goHome() { S.view = 'home'; S.order = null; render(); }
+
+function renderOrder() {
+  const o = S.order;
+  headerBack(o.special ? o.folderName : o.title, () => history.back());
+  const c = o.special ? '#7b848e' : color(o.dir);
+  const h = [];
+  const meta = [];
+  if (o.cust) meta.push(esc(o.cust));
+  if (!o.special) meta.push('<span style="color:' + c + ';font-weight:700">' + esc(o.dir) + '</span>');
+  if (!o.special && o.hasDate) meta.push(esc(fmtMon(o.ym)));
+  if (o.files) meta.push('файлов: ' + o.files.length);
+  h.push('<div class="ohead" style="border-left-color:' + c + '"><div class="t">' + esc(o.special ? o.folderName : o.title) + '</div><div class="m">' + meta.join(' · ') + '</div></div>');
+  h.push('<div class="tabs">');
+  TABS.forEach(([k, t]) => {
+    const n = o.counts ? o.counts[k] : 0;
+    if (k === 'other' && !n && S.tab !== 'other') return;
+    h.push('<button class="tab' + (S.tab === k ? ' on' : '') + '" data-t="' + k + '">' + t + '<b>' + (o.counts ? n : '…') + '</b></button>');
+  });
+  h.push('<button class="tab del' + (S.tab === 'delete' ? ' on' : '') + '" data-t="delete">Удаление</button></div>');
+
+  if (!o.files) { h.push('<div class="msg">Загружаю файлы…</div>'); $('main').innerHTML = h.join(''); return; }
+
+  if (S.tab === 'delete') {
+    const fs = o.files.slice().sort((a, b) => a.cat === b.cat ? b.mod - a.mod : TABS.findIndex(t => t[0] === a.cat) - TABS.findIndex(t => t[0] === b.cat));
+    if (!fs.length) h.push('<div class="msg">В заказе нет файлов.</div>');
+    else {
+      h.push('<div class="delinfo">Отметьте ненужные файлы. Удалённое уходит в <b>Корзину Яндекс Диска</b> — оттуда можно восстановить.</div>');
+      h.push('<div class="row"><button class="btn" id="selAll">' + (S.sel.size === fs.length ? 'Снять все' : 'Выбрать все') + '</button></div>');
+      h.push('<div class="files">' + fs.map(f => '<div class="f' + (S.sel.has(f.path) ? ' sel' : '') + '" data-s="' + esc(f.path) + '"><span class="cb">' + (S.sel.has(f.path) ? '✓' : '') + '</span>' +
+        '<span class="ext" style="background:' + extColor(f.ext) + '">' + esc((f.ext || '—').toUpperCase().slice(0, 5)) + '</span>' +
+        '<div class="fn"><div class="n">' + esc(f.name) + '</div><div class="s">' + CAT[f.cat] + ' · ' + fmtDate(f.mod) + ' · ' + fmtSize(f.size) + '</div></div></div>').join('') + '</div>');
+      $('bar').innerHTML = '<button class="btn red full" id="delSel"' + (S.sel.size ? '' : ' disabled') + '>Удалить выбранные' + (S.sel.size ? ' (' + S.sel.size + ')' : '') + '</button>';
+      $('bar').classList.remove('hidden');
+    }
+    if (!o.special) h.push('<button class="btn redline" id="delOrder">Удалить весь заказ</button>');
+  } else {
+    $('bar').classList.add('hidden');
+    const fs = o.files.filter(f => f.cat === S.tab).sort((a, b) => b.mod - a.mod);
+    if (!fs.length) h.push('<div class="msg">Здесь пока пусто.<br>Положите файл в папку заказа на компьютере — он появится здесь после синхронизации Яндекс Диска.</div>');
+    else h.push('<div class="files">' + fs.map(f => {
+      const href = S.links[f.path];
+      return '<a class="f' + (href ? '' : ' wait') + '" data-f="' + esc(f.path) + '" href="' + esc(href || '#') + '" target="_blank" rel="noopener">' +
+        '<span class="ext" style="background:' + extColor(f.ext) + '">' + esc((f.ext || '—').toUpperCase().slice(0, 5)) + '</span>' +
+        '<div class="fn"><div class="n">' + esc(f.name) + '</div><div class="s">' + (f.sub ? esc(f.sub) + ' · ' : '') + fmtDate(f.mod) + ' · ' + fmtSize(f.size) + '</div></div><span class="chev">›</span></a>';
+    }).join('') + '</div>');
+    if (fs.some(f => f.ext === 'skp')) h.push('<div class="hint">Файлы SketchUp (.skp) на iPhone открываются в приложении SketchUp Viewer, если оно установлено.</div>');
+  }
+  $('main').innerHTML = h.join('');
+}
+
+function renderSettings() {
+  const first = !TOKEN;
+  if (first) $('hdr').innerHTML = '<img src="icon-180.png" alt=""><div><div class="nm">ФЕРУМ</div><div class="sb">металлоконструкции · заказы</div></div>';
+  else headerBack('Настройки', () => { S.view = 'home'; render(); });
+  $('main').innerHTML =
+    '<div class="card"><h2>' + (first ? 'Подключение к Яндекс Диску' : 'Яндекс Диск') + '</h2>' +
+    '<p>Ферум берёт заказы из вашей папки <b>Claude</b> на Яндекс Диске. Ключ нужен один раз и хранится только на этом телефоне.</p>' +
+    '<ol><li>Откройте <a href="https://yandex.ru/dev/disk/poligon/" target="_blank" rel="noopener">Полигон Яндекс Диска</a> и войдите в свой аккаунт Яндекса.</li>' +
+    '<li>Нажмите «Получить OAuth-токен» и скопируйте длинный ключ.</li><li>Вставьте его сюда и нажмите «Сохранить».</li></ol>' +
+    '<label for="tok">Ключ (OAuth-токен)</label><input id="tok" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc(TOKEN) + '">' +
+    '<label for="root">Папка с заказами на Диске</label><input id="root" type="text" autocapitalize="off" spellcheck="false" value="' + esc(ROOT) + '">' +
+    '<div id="setErr"></div><div class="row" style="margin-top:14px"><button class="btn acc full" id="save">Сохранить</button></div></div>' +
+    '<div class="card"><h2>На экран «Домой»</h2><p>В Safari нажмите «Поделиться» (квадрат со стрелкой) → «На экран „Домой“». Ферум будет открываться как обычное приложение.</p></div>' +
+    (first ? '' : '<button class="btn redline" id="logout">Отключить Яндекс Диск на этом телефоне</button>');
+  $('save').onclick = async () => {
+    const t = $('tok').value.trim(); let r = $('root').value.trim() || 'disk:/Claude';
+    if (!r.startsWith('disk:/')) r = 'disk:/' + r.replace(/^\/+/, '');
+    if (!t) { $('setErr').innerHTML = '<div class="err" style="margin-top:12px">Вставьте ключ.</div>'; return; }
+    TOKEN = t; ROOT = r;
+    $('save').textContent = 'Проверяю…';
+    try { await api('GET', '/resources', { path: ROOT, limit: 1, fields: 'name' }); }
+    catch (e) { $('setErr').innerHTML = '<div class="err" style="margin-top:12px">' + esc(e.message) + '</div>'; $('save').textContent = 'Сохранить'; if (e.auth) TOKEN = store.get('token', ''); return; }
+    store.set('token', TOKEN); store.set('root', ROOT);
+    data = null; S.view = 'home'; render(); scan();
+  };
+  const lo = $('logout');
+  if (lo) lo.onclick = async () => { if (await ask('Отключить Яндекс Диск на этом телефоне? Ключ будет удалён.', 'Отключить')) { store.del('token'); TOKEN = ''; data = null; render(); } };
+}
+
+function showError(e) {
+  if (S.view === 'settings') return;
+  const box = $('main');
+  const div = document.createElement('div'); div.className = 'err'; div.textContent = e.message;
+  box.prepend(div);
+  if (e.auth) { S.view = 'settings'; setTimeout(render, 1500); }
+}
+
+// ---------- действия ----------
+async function deleteSelected() {
+  const o = S.order, paths = [...S.sel];
+  if (!paths.length) return;
+  const names = paths.slice(0, 6).map(p => '• ' + p.split('/').pop()).join('\n') + (paths.length > 6 ? '\n… и ещё ' + (paths.length - 6) : '');
+  if (!await ask('Удалить ' + paths.length + ' файл(ов) в Корзину Яндекс Диска?\n\n' + names)) return;
+  $('delSel').disabled = true; $('delSel').textContent = 'Удаляю…';
+  const fail = [];
+  await pool(paths.map(p => async () => { try { await api('DELETE', '/resources', { path: p, permanently: 'false' }); } catch (e) { fail.push(p.split('/').pop()); } }), 4);
+  S.sel = new Set();
+  toast(fail.length ? 'Не удалось удалить: ' + fail.join(', ') : 'Удалено', 3000);
+  try { await loadFiles(o); } catch (e) {}
+  if (S.order === o) renderOrder();
+}
+async function deleteOrder() {
+  const o = S.order;
+  if (!await ask('Удалить ВЕСЬ заказ в Корзину Яндекс Диска?\n\n' + o.folderName + (o.files ? '\nФайлов внутри: ' + o.files.length : ''), 'Удалить заказ')) return;
+  try { await api('DELETE', '/resources', { path: o.path, permanently: 'false' }); }
+  catch (e) { toast(e.message, 4000); return; }
+  data.orders = data.orders.filter(x => x !== o);
+  const d = data.dirs.find(x => x.name === o.dir); if (d) d.count--;
+  toast('Заказ удалён', 2500);
+  history.back();
+}
+
+function newOrder() {
+  if (!data) return;
+  const now = new Date();
+  const names = data.dirs.map(d => d.name);
+  KNOWN.forEach(k => { if (!names.some(n => norm(n) === norm(k))) names.push(k); });
+  headerBack('Новый заказ', () => history.back());
+  history.pushState({ v: 'new' }, ''); S.view = 'new';
+  $('main').innerHTML = '<div class="card"><label for="nDir">Направление</label><select id="nDir">' +
+    names.map(n => '<option' + (n === S.filter ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select>' +
+    '<label for="nYm">Месяц (ГГГГ-ММ)</label><input id="nYm" inputmode="numeric" value="' + now.getFullYear() + '-' + pad(now.getMonth() + 1) + '">' +
+    '<label for="nCust">Заказчик</label><input id="nCust" placeholder="например: Детская больница">' +
+    '<label for="nObj">Объект</label><input id="nObj" placeholder="например: перила у лифтовой шахты">' +
+    '<p id="nPrev" class="hint" style="padding:12px 0 0"></p><div id="nErr"></div>' +
+    '<button class="btn acc full" id="nOk" style="margin-top:10px">Создать папку заказа</button></div>';
+  const clean = s => s.replace(/[\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim();
+  const fname = () => {
+    const c = clean($('nCust').value), ob = clean($('nObj').value);
+    return ($('nYm').value.trim() + ' ' + (c && ob ? c + ' — ' + ob : (c || ob))).trim().replace(/\.+$/, '');
+  };
+  const upd = () => { $('nPrev').textContent = 'Папка: ' + $('nDir').value + ' / ' + fname(); };
+  ['nDir','nYm','nCust','nObj'].forEach(id => $(id).oninput = upd); upd();
+  $('nOk').onclick = async () => {
+    if (!/^\d{4}-\d{2}$/.test($('nYm').value.trim())) { $('nErr').innerHTML = '<div class="err">Месяц пишите так: 2026-12</div>'; return; }
+    if (!clean($('nCust').value) && !clean($('nObj').value)) { $('nErr').innerHTML = '<div class="err">Укажите заказчика или объект</div>'; return; }
+    const dirPath = ROOT + '/' + $('nDir').value, path = dirPath + '/' + fname();
+    $('nOk').textContent = 'Создаю…';
+    try {
+      try { await api('PUT', '/resources', { path: dirPath }); } catch (e) { /* направление уже есть */ }
+      await api('PUT', '/resources', { path });
+    } catch (e) { $('nErr').innerHTML = '<div class="err">' + esc(/already exists|уже существует/i.test(e.message) ? 'Такая папка уже есть' : e.message) + '</div>'; $('nOk').textContent = 'Создать папку заказа'; return; }
+    toast('Заказ создан', 2000);
+    history.back();
+    setTimeout(scan, 300);
+  };
+}
+
+// ---------- нажатия ----------
+$('main').addEventListener('click', e => {
+  const t = e.target;
+  const it = t.closest('.item'); if (it) { const o = findOrder(it.dataset.p); if (o) openOrder(o); return; }
+  const tb = t.closest('.tab'); if (tb) { S.tab = tb.dataset.t; renderOrder(); return; }
+  const a = t.closest('a.f'); if (a && a.classList.contains('wait')) { e.preventDefault(); toast('Секунду, готовлю файл…', 1500); return; }
+  const s = t.closest('[data-s]'); if (s) { const p = s.dataset.s; S.sel.has(p) ? S.sel.delete(p) : S.sel.add(p); const y = scrollY; renderOrder(); scrollTo(0, y); return; }
+  if (t.id === 'selAll') { const all = S.order.files.map(f => f.path); S.sel = S.sel.size === all.length ? new Set() : new Set(all); renderOrder(); return; }
+  if (t.id === 'delOrder') { deleteOrder(); return; }
+});
+$('bar').addEventListener('click', e => { if (e.target.id === 'delSel') deleteSelected(); });
+window.addEventListener('popstate', () => { if (S.view !== 'home' && S.view !== 'settings') goHome(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && TOKEN && S.view === 'home' && data) scan(); });
+
+// ---------- запуск ----------
+render();
+if (TOKEN) scan();
+}
+</script>
+</body>
+</html>
