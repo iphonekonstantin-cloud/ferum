@@ -105,6 +105,8 @@
 <script>
 {
 const API = 'https://cloud-api.yandex.net/v1/disk';
+const CLIENT_ID = '8acbdfb4cd8546d99394e60d55519a8c';           // приложение «Ферум» на oauth.yandex.ru (не секрет)
+const REDIRECT = 'https://iphonekonstantin-cloud.github.io/ferum/';
 const KNOWN = ['Лестницы','Заборы','Ворота и калитки','Вольеры','Прочие металлоконструкции'];
 const COLORS = {'лестницы':'#e8742a','заборы':'#3c9a5f','ворота и калитки':'#2f6db5','вольеры':'#8b5bb5','прочие металлоконструкции':'#5d7186'};
 const EXTRA = ['#c0392b','#16a085','#b7950b','#7f8c8d','#d35400','#2c3e50'];
@@ -431,14 +433,22 @@ function renderSettings() {
   else headerBack('Настройки', () => { S.view = 'home'; render(); });
   $('main').innerHTML =
     '<div class="card"><h2>' + (first ? 'Подключение к Яндекс Диску' : 'Яндекс Диск') + '</h2>' +
-    '<p>Ферум берёт заказы из вашей папки <b>Claude</b> на Яндекс Диске. Ключ нужен один раз и хранится только на этом телефоне.</p>' +
-    '<ol><li>Откройте <a href="https://yandex.ru/dev/disk/poligon/" target="_blank" rel="noopener">Полигон Яндекс Диска</a> и войдите в свой аккаунт Яндекса.</li>' +
-    '<li>Нажмите «Получить OAuth-токен» и скопируйте длинный ключ.</li><li>Вставьте его сюда и нажмите «Сохранить».</li></ol>' +
-    '<label for="tok">Ключ (OAuth-токен)</label><input id="tok" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc(TOKEN) + '">' +
+    '<p>Ферум берёт заказы из вашей папки <b>Claude</b> на Яндекс Диске. Войдите один раз — вход запоминается только на этом телефоне.</p>' +
+    '<button class="btn full" id="yaLogin" style="background:#fc3f1d;border-color:#fc3f1d;color:#fff;font-weight:700;height:50px;font-size:17px">Войти через Яндекс</button>' +
+    '<div id="setErr"></div>' +
+    '<details style="margin-top:16px"><summary style="color:#5b646e;font-size:14px">Дополнительно</summary>' +
     '<label for="root">Папка с заказами на Диске</label><input id="root" type="text" autocapitalize="off" spellcheck="false" value="' + esc(ROOT) + '">' +
-    '<div id="setErr"></div><div class="row" style="margin-top:14px"><button class="btn acc full" id="save">Сохранить</button></div></div>' +
+    '<label for="tok">Ключ вручную (если вход не сработал)</label><input id="tok" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc(TOKEN) + '">' +
+    '<div class="row" style="margin-top:14px"><button class="btn acc full" id="save">Сохранить</button></div></details></div>' +
     '<div class="card"><h2>На экран «Домой»</h2><p>В Safari нажмите «Поделиться» (квадрат со стрелкой) → «На экран „Домой“». Ферум будет открываться как обычное приложение.</p></div>' +
     (first ? '' : '<button class="btn redline" id="logout">Отключить Яндекс Диск на этом телефоне</button>');
+  $('yaLogin').onclick = () => {
+    let r = $('root').value.trim() || 'disk:/Claude';
+    if (!r.startsWith('disk:/')) r = 'disk:/' + r.replace(/^\/+/, '');
+    store.set('root', r);
+    location.href = 'https://oauth.yandex.ru/authorize?response_type=token&client_id=' + CLIENT_ID +
+      '&redirect_uri=' + encodeURIComponent(REDIRECT) + '&force_confirm=yes';
+  };
   $('save').onclick = async () => {
     const t = $('tok').value.trim(); let r = $('root').value.trim() || 'disk:/Claude';
     if (!r.startsWith('disk:/')) r = 'disk:/' + r.replace(/^\/+/, '');
@@ -538,6 +548,15 @@ window.addEventListener('popstate', () => { if (S.view !== 'home' && S.view !== 
 document.addEventListener('visibilitychange', () => { if (!document.hidden && TOKEN && S.view === 'home' && data) scan(); });
 
 // ---------- запуск ----------
+// возврат со входа через Яндекс: #access_token=...
+(function () {
+  const h = location.hash.slice(1);
+  if (!h) return;
+  const p = new URLSearchParams(h);
+  history.replaceState(null, '', location.pathname);
+  if (p.get('access_token')) { TOKEN = p.get('access_token'); store.set('token', TOKEN); ROOT = store.get('root', ROOT); toast('Вход выполнен', 2000); }
+  else if (p.get('error')) { setTimeout(() => toast('Вход отменён или не удался', 3000), 300); }
+})();
 render();
 if (TOKEN) scan();
 }
