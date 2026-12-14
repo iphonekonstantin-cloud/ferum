@@ -415,7 +415,8 @@ async function freshLink(p) {
   S.links[p] = { href: j.href, t: Date.now() };
   return j.href;
 }
-async function prefetchLinks(o) {
+async function prefetchLinks(o) { return; }  // ссылки одноразовые — заранее не берём
+async function prefetchLinksOld(o) {
   const need = (o.files || []).filter(f => !linkOk(f.path));
   await pool(need.map(f => async () => {
     try { await freshLink(f.path); }
@@ -470,8 +471,7 @@ function renderOrder() {
     const fs = o.files.filter(f => f.cat === S.tab).sort((a, b) => b.mod - a.mod);
     if (!fs.length) h.push('<div class="msg">Здесь пока пусто.<br>Положите файл в папку заказа на компьютере — он появится здесь после синхронизации Яндекс Диска.</div>');
     else h.push('<div class="files">' + fs.map(f => {
-      const href = linkOk(f.path) ? S.links[f.path].href : '';
-      return '<a class="f' + (href ? '' : ' wait') + '" data-f="' + esc(f.path) + '" href="' + esc(href || '#') + '" target="_blank" rel="noopener">' +
+      return '<a class="f" data-f="' + esc(f.path) + '" href="#">' +
         '<span class="ext" style="background:' + extColor(f.ext) + '">' + esc((f.ext || '—').toUpperCase().slice(0, 5)) + '</span>' +
         '<div class="fn"><div class="n">' + esc(f.name) + '</div><div class="s">' + (f.sub ? esc(f.sub) + ' · ' : '') + fmtDate(f.mod) + ' · ' + fmtSize(f.size) + '</div></div><span class="chev">›</span></a>';
     }).join('') + '</div>');
@@ -817,12 +817,14 @@ $('main').addEventListener('click', e => {
   const tb = t.closest('.tab'); if (tb) { S.tab = tb.dataset.t; renderOrder(); return; }
   const a = t.closest('a.f');
   if (a) {
-    const p = a.dataset.f;
-    if (!a.classList.contains('wait') && linkOk(p)) return;          // ссылка свежая — открываем как обычно
-    e.preventDefault();                                              // старая или ещё не готова — берём новую
+    // Ссылка Яндекса на скачивание одноразовая — на каждое нажатие берём новую
+    e.preventDefault();
+    if (a.dataset.busy) return;
+    a.dataset.busy = '1';
     toast('Открываю файл…', 1500);
-    freshLink(p).then(href => { a.href = href; a.classList.remove('wait'); location.href = href; })
-      .catch(err => toast('Не удалось открыть: ' + err.message, 4000));
+    freshLink(a.dataset.f).then(href => { delete S.links[a.dataset.f]; location.href = href; })
+      .catch(err => toast('Не удалось открыть: ' + err.message, 4000))
+      .finally(() => setTimeout(() => { delete a.dataset.busy; }, 1500));
     return;
   }
   const s = t.closest('[data-s]'); if (s) { const p = s.dataset.s; S.sel.has(p) ? S.sel.delete(p) : S.sel.add(p); const y = scrollY; renderOrder(); scrollTo(0, y); return; }
