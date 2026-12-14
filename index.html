@@ -289,6 +289,7 @@ function count(o) {
 async function loadFiles(o) {
   const files = [];
   await collect(o.path, '', 0, files);
+  o.isWork = !!files.dates;
   o.dates = files.dates || { start: '', end: '' };
   o.files = files; count(o);
 }
@@ -331,7 +332,7 @@ async function scan() {
 
 // ---------- шапка ----------
 function headerHome() {
-  $('hdr').innerHTML = '<img src="icon-180.png" alt=""><div><div class="nm">ФЕРУМ</div><div class="sb">заказы в работе</div></div>' +
+  $('hdr').innerHTML = '<img src="icon-180.png" alt=""><div><div class="nm">ФЕРУМ</div><div class="sb">металлоконструкции · заказы</div></div>' +
     '<span class="sp"></span><button class="ib acc" id="hNew" aria-label="Новый заказ">+</button><button class="ib" id="hRef" aria-label="Обновить">⟳</button><button class="ib" id="hSet" aria-label="Настройки">⚙</button>';
   $('hNew').onclick = newOrder;
   $('hRef').onclick = () => { toast('Обновляю…', 1200); scan(); };
@@ -351,7 +352,7 @@ function render() {
   S.view = 'home';
   headerHome();
   if (!data) { $('main').innerHTML = '<div class="msg">Загрузка заказов с Яндекс Диска…</div>'; return; }
-  const opts = ['<option value="">Все в работе (' + data.orders.length + ')</option>']
+  const opts = ['<option value="">Все направления (' + data.orders.length + ')</option>']
     .concat(data.dirs.map(d => '<option value="' + esc(d.name) + '"' + (d.name === S.filter ? ' selected' : '') + '>' + esc(d.name) + ' (' + d.count + ')</option>'));
   $('main').innerHTML = '<div class="tools"><input id="q" type="search" placeholder="Поиск: заказчик, объект…" value="' + esc(S.query) + '">' +
     '<select id="flt">' + opts.join('') + '</select></div><div id="list"></div>';
@@ -369,17 +370,21 @@ function renderList() {
   const box = $('list'); if (!box || !data) return;
   const list = filtered();
   const h = [];
-  if (!data.orders.length) h.push('<div class="msg">Заказов в работе пока нет. На компьютере в «Ферум» откройте заказ и нажмите «★ В работу» — через несколько минут он появится здесь.</div>');
+  if (!data.orders.length) h.push('<div class="msg">Пока пусто. Нажмите «+», чтобы записать замер нового заказа. Заказы «★ В работу» с компьютера появятся здесь сами.</div>');
   else if (!list.length) h.push('<div class="msg">Ничего не найдено.</div>');
   const key = o => (o.dates && o.dates.end) || '9999';
-  list.slice().sort((a, b) => key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0).forEach(o => {
-    const c = color(o.dir), ti = termInfo(o);
+  const work = list.filter(o => o.isWork).sort((a, b) => key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0);
+  const rest = list.filter(o => !o.isWork).sort((a, b) => a.ym === b.ym ? b.mod - a.mod : (a.ym < b.ym ? 1 : -1));
+  const one = o => {
+    const c = color(o.dir), ti = o.isWork ? termInfo(o) : null;
     h.push('<div class="item" data-p="' + esc(o.path) + '" style="border-left-color:' + c + '"><div class="it">' + esc(o.title) + '</div>' +
       (o.cust ? '<div class="ic">' + esc(o.cust) + '</div>' : '') +
       (ti ? '<div class="term" style="color:' + ti.color + '">' + esc(ti.text) + '</div>' : '') +
       '<div class="im"><span style="color:' + c + ';font-weight:700">' + esc(o.dir) + '</span>' +
       (o.files ? ' · файлов: ' + o.files.length : ' · …') + '</div></div>');
-  });
+  };
+  if (work.length) { h.push('<div class="grp">В работе · ' + work.length + '</div>'); work.forEach(one); }
+  if (rest.length) { h.push('<div class="grp">Замеры и предложения · не в работе</div>'); rest.forEach(one); }
   if (data.specials.length) {
     h.push('<div class="grp">Служебные папки</div>');
     data.specials.forEach(o => h.push('<div class="item" data-p="' + esc(o.path) + '" style="border-left-color:#9aa3ad"><div class="it">' +
@@ -424,7 +429,8 @@ function renderOrder() {
   if (!o.special) meta.push('<span style="color:' + c + ';font-weight:700">' + esc(o.dir) + '</span>');
   if (!o.special && o.hasDate) meta.push(esc(fmtMon(o.ym)));
   if (o.files) meta.push('файлов: ' + o.files.length);
-  const ti = termInfo(o);
+  const ti = o.isWork ? termInfo(o) : null;
+  if (o.files && !o.isWork && !o.special) meta.push('<b style="color:#8a939d">не в работе</b>');
   if (ti) meta.push('<b style="color:' + ti.color + '">' + esc(ti.text) + '</b>');
   h.push('<div class="ohead" style="border-left-color:' + c + '"><div class="t">' + esc(o.special ? o.folderName : o.title) + '</div><div class="m">' + meta.join(' · ') + '</div></div>');
   if (!o.special) h.push('<button class="btn acc full" id="goMeasure" style="margin-top:10px;height:50px;font-size:17px">📏 Замер на объекте</button>');
@@ -566,7 +572,7 @@ function newOrder() {
       try { await api('PUT', '/resources', { path: dirPath }); } catch (e) { /* направление уже есть */ }
       await api('PUT', '/resources', { path });
     } catch (e) { $('nErr').innerHTML = '<div class="err">' + esc(/already exists|уже существует/i.test(e.message) ? 'Такая папка уже есть' : e.message) + '</div>'; $('nOk').textContent = 'Создать папку заказа'; return; }
-    toast('Заказ создан — заполняем замер', 2500);
+    toast('Заказ создан (в «Все заказы») — заполняем замер', 2500);
     const o = makeOrder({ name: fname(), path, modified: new Date().toISOString() }, $('nDir').value, false);
     o.files = []; count(o); o.dates = { start: '', end: '' };
     S.order = o; S.view = 'order'; S.tab = 'measure';
