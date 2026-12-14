@@ -407,13 +407,21 @@ async function openOrder(o) {
 }
 
 // ссылки на скачивание берём заранее, чтобы файл открывался с одного нажатия
+// Ссылки Яндекса на скачивание живут недолго — храним время получения и обновляем.
+const LINK_TTL = 15 * 60 * 1000;
+const linkOk = p => S.links[p] && (Date.now() - S.links[p].t) < LINK_TTL;
+async function freshLink(p) {
+  const j = await api('GET', '/resources/download', { path: p });
+  S.links[p] = { href: j.href, t: Date.now() };
+  return j.href;
+}
 async function prefetchLinks(o) {
-  const need = (o.files || []).filter(f => !S.links[f.path]);
+  const need = (o.files || []).filter(f => !linkOk(f.path));
   await pool(need.map(f => async () => {
-    try { const j = await api('GET', '/resources/download', { path: f.path }); S.links[f.path] = j.href; }
+    try { await freshLink(f.path); }
     catch (e) {}
     const a = document.querySelector('a.f[data-f="' + CSS.escape(f.path) + '"]');
-    if (a && S.links[f.path]) { a.href = S.links[f.path]; a.classList.remove('wait'); }
+    if (a && linkOk(f.path)) { a.href = S.links[f.path].href; a.classList.remove('wait'); }
   }), 5);
 }
 
@@ -462,7 +470,7 @@ function renderOrder() {
     const fs = o.files.filter(f => f.cat === S.tab).sort((a, b) => b.mod - a.mod);
     if (!fs.length) h.push('<div class="msg">Здесь пока пусто.<br>Положите файл в папку заказа на компьютере — он появится здесь после синхронизации Яндекс Диска.</div>');
     else h.push('<div class="files">' + fs.map(f => {
-      const href = S.links[f.path];
+      const href = linkOk(f.path) ? S.links[f.path].href : '';
       return '<a class="f' + (href ? '' : ' wait') + '" data-f="' + esc(f.path) + '" href="' + esc(href || '#') + '" target="_blank" rel="noopener">' +
         '<span class="ext" style="background:' + extColor(f.ext) + '">' + esc((f.ext || '—').toUpperCase().slice(0, 5)) + '</span>' +
         '<div class="fn"><div class="n">' + esc(f.name) + '</div><div class="s">' + (f.sub ? esc(f.sub) + ' · ' : '') + fmtDate(f.mod) + ' · ' + fmtSize(f.size) + '</div></div><span class="chev">›</span></a>';
@@ -807,7 +815,16 @@ $('main').addEventListener('click', e => {
   const t = e.target;
   const it = t.closest('.item'); if (it) { const o = findOrder(it.dataset.p); if (o) openOrder(o); return; }
   const tb = t.closest('.tab'); if (tb) { S.tab = tb.dataset.t; renderOrder(); return; }
-  const a = t.closest('a.f'); if (a && a.classList.contains('wait')) { e.preventDefault(); toast('Секунду, готовлю файл…', 1500); return; }
+  const a = t.closest('a.f');
+  if (a) {
+    const p = a.dataset.f;
+    if (!a.classList.contains('wait') && linkOk(p)) return;          // ссылка свежая — открываем как обычно
+    e.preventDefault();                                              // старая или ещё не готова — берём новую
+    toast('Открываю файл…', 1500);
+    freshLink(p).then(href => { a.href = href; a.classList.remove('wait'); location.href = href; })
+      .catch(err => toast('Не удалось открыть: ' + err.message, 4000));
+    return;
+  }
   const s = t.closest('[data-s]'); if (s) { const p = s.dataset.s; S.sel.has(p) ? S.sel.delete(p) : S.sel.add(p); const y = scrollY; renderOrder(); scrollTo(0, y); return; }
   if (t.id === 'selAll') { const all = S.order.files.map(f => f.path); S.sel = S.sel.size === all.length ? new Set() : new Set(all); renderOrder(); return; }
   if (t.id === 'delOrder') { deleteOrder(); return; }
@@ -823,7 +840,11 @@ window.addEventListener('popstate', () => {
   }
   if (S.view !== 'home' && S.view !== 'settings') goHome();
 });
-document.addEventListener('visibilitychange', () => { if (!document.hidden && TOKEN && S.view === 'home' && data) scan(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || !TOKEN) return;
+  if (S.view === 'home' && data) scan();
+  if (S.view === 'order' && S.order && S.order.files) { renderOrder(); prefetchLinks(S.order); }
+});
 
 // ---------- запуск ----------
 // возврат со входа через Яндекс: #access_token=...
