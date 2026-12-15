@@ -475,6 +475,7 @@ function renderOrder() {
   if (ti) meta.push('<b style="color:' + ti.color + '">' + esc(ti.text) + '</b>');
   h.push('<div class="ohead" style="border-left-color:' + c + '"><div class="t">' + esc(o.special ? o.folderName : o.title) + '</div><div class="m">' + meta.join(' · ') + '</div></div>');
   h.push('<a class="btn full ya" href="' + esc(yaFolderUrl(o.path)) + '" target="_blank" rel="noopener">📂 Открыть файлы в Яндекс Диске</a>');
+  if (!o.special) h.push('<button class="btn full" id="goRename" style="margin-top:10px">✏️ Переименовать заказ</button>');
   if (!o.special) h.push('<button class="btn acc full" id="goMeasure" style="margin-top:10px;height:50px;font-size:17px">📏 Замер на объекте</button>');
   h.push('<div class="tabs">');
   TABS.forEach(([k, t]) => {
@@ -583,6 +584,85 @@ async function deleteOrder() {
   history.back();
 }
 
+// ---------- имя папки заказа: «ГГГГ-ММ Заказчик — объект (Город)» ----------
+const cleanN = s => String(s || '').replace(/[\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim();
+function buildName(ym, cust, obj, city) {
+  const c = cleanN(cust); let ob = cleanN(obj); const ct = cleanN(city).replace(/[()]/g, '');
+  if (ct) ob = ob ? ob + ' (' + ct + ')' : '(' + ct + ')';
+  return (String(ym).trim() + ' ' + (c && ob ? c + ' — ' + ob : (c || ob))).trim().replace(/\.+$/, '');
+}
+function splitCity(t) { const m = /^(.*?)\s*\(([^()]+)\)\s*$/.exec(t || ''); return m ? [m[1], m[2]] : [t || '', '']; }
+const relKey = p => p.replace(ROOT + '/', '');
+
+// ---------- переименование заказа ----------
+// В облаке папка переименовывается сразу; ПК повторит это у себя при следующей синхронизации
+// (заявка в Claude/.ferum-renames), поэтому дублей не будет.
+function renameOrder(o) {
+  if (!data || !o || o.special) return;
+  const names = data.dirs.map(d => d.name);
+  KNOWN.forEach(k => { if (!names.some(n => norm(n) === norm(k))) names.push(k); });
+  const parts = o.folderName.replace(/^\d{4}[-.]\d{1,2}\s*/, '').split(/\s+[—–-]\s+/);
+  const cust = parts.length > 1 ? parts[0] : '';
+  const oc = splitCity(parts.length > 1 ? parts.slice(1).join(' — ') : parts[0]);
+  history.pushState({ v: 'rename' }, ''); S.view = 'rename';
+  headerBack('Переименовать', () => history.back());
+  $('bar').classList.add('hidden');
+  $('main').innerHTML = '<div class="card"><label for="rDir">Направление</label><select id="rDir">' +
+    names.map(n => '<option' + (n === o.dir ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select>' +
+    '<label for="rYm">Месяц (ГГГГ-ММ)</label><input id="rYm" inputmode="numeric" value="' + esc(o.ym) + '">' +
+    '<label for="rCust">Заказчик (фамилия или организация)</label><input id="rCust" value="' + esc(cust) + '" placeholder="например: Иванов">' +
+    '<label for="rObj">Объект / что делаем</label><input id="rObj" value="' + esc(oc[0]) + '" placeholder="например: лестница на второй этаж">' +
+    '<label for="rCity">Город / посёлок</label><input id="rCity" value="' + esc(oc[1]) + '" placeholder="например: Уссурийск">' +
+    '<p id="rPrev" class="hint" style="padding:12px 0 0"></p><div id="rErr"></div>' +
+    '<button class="btn acc full" id="rOk" style="margin-top:10px">Сохранить</button></div>';
+  const fname = () => buildName($('rYm').value, $('rCust').value, $('rObj').value, $('rCity').value);
+  const upd = () => { $('rPrev').textContent = 'Будет: ' + $('rDir').value + ' / ' + fname(); };
+  ['rDir','rYm','rCust','rObj','rCity'].forEach(id => $(id).oninput = upd); upd();
+  $('rOk').onclick = async () => {
+    const err = t => { $('rErr').innerHTML = '<div class="err">' + esc(t) + '</div>'; };
+    if (!/^\d{4}-\d{2}$/.test($('rYm').value.trim())) return err('Месяц пишите так: 2026-12');
+    if (!cleanN($('rCust').value) && !cleanN($('rObj').value)) return err('Укажите заказчика или объект');
+    const dir = $('rDir').value, name = fname(), path = ROOT + '/' + dir + '/' + name;
+    if (path === o.path) { history.back(); return; }
+    if (data.orders.some(x => x !== o && x.path.toLowerCase() === path.toLowerCase())) return err('Заказ с таким именем уже есть');
+    $('rOk').textContent = 'Сохраняю…'; $('rOk').disabled = true;
+    const oldRel = relKey(o.path), newRel = dir + '/' + name;
+    try {
+      try { await api('PUT', '/resources', { path: ROOT + '/' + dir }); } catch (e) { /* направление уже есть */ }
+      await moveRes(o.path, path);
+      try { await api('PUT', '/resources', { path: ROOT + '/.ferum-renames' }); } catch (e) { /* уже есть */ }
+      await uploadBlob(ROOT + '/.ferum-renames/' + Date.now() + '.txt', new Blob([oldRel + '\t' + newRel], { type: 'text/plain' }));
+    } catch (e) {
+      err(/already exists|уже существует/i.test(e.message) ? 'Заказ с таким именем уже есть' : e.message);
+      $('rOk').textContent = 'Сохранить'; $('rOk').disabled = false; return;
+    }
+    // черновик замера — под новое имя
+    const draft = store.get(mKey(o), null);
+    const n = makeOrder({ name, path, modified: o.mod.toISOString() }, dir, false);
+    if (draft != null) { store.set('m.' + path, draft); store.del(mKey(o)); }
+    n.dates = o.dates; n.isWork = o.isWork; n.mod = o.mod;
+    if (o.files) { n.files = o.files.map(f => Object.assign({}, f, { path: path + f.path.slice(o.path.length) })); count(n); }
+    const i = data.orders.indexOf(o); if (i >= 0) data.orders[i] = n; else data.orders.push(n);
+    if (dir !== o.dir) { const a = data.dirs.find(d => d.name === o.dir); if (a) a.count--; const b = data.dirs.find(d => d.name === dir); if (b) b.count++; }
+    saveCache();
+    S.order = n;
+    toast('Переименовано. На компьютере имя поменяется при следующей синхронизации', 3500);
+    history.back();
+  };
+}
+async function moveRes(from, to) {
+  const j = await api('POST', '/resources/move', { from, path: to, overwrite: 'false' });
+  if (j && j.href && /operations/.test(j.href)) {          // большая папка — Яндекс переносит в фоне
+    for (let k = 0; k < 60; k++) {
+      await new Promise(r => setTimeout(r, 1000));
+      const r = await fetch(j.href, { headers: { Authorization: 'OAuth ' + TOKEN } });
+      const st = (await r.json().catch(() => ({}))).status;
+      if (st === 'success') return;
+      if (st === 'failed') throw new Error('Яндекс Диск не смог переименовать папку');
+    }
+  }
+}
+
 function newOrder() {
   if (!data) return;
   const now = new Date();
@@ -594,19 +674,16 @@ function newOrder() {
     names.map(n => '<option' + (n === S.filter ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select>' +
     '<label for="nYm">Месяц (ГГГГ-ММ)</label><input id="nYm" inputmode="numeric" value="' + now.getFullYear() + '-' + pad(now.getMonth() + 1) + '">' +
     '<label for="nCust">Заказчик</label><input id="nCust" placeholder="например: Детская больница">' +
-    '<label for="nObj">Объект</label><input id="nObj" placeholder="например: перила у лифтовой шахты">' +
+    '<label for="nObj">Объект / что делаем</label><input id="nObj" placeholder="например: лестница на второй этаж">' +
+    '<label for="nCity">Город / посёлок</label><input id="nCity" placeholder="например: Уссурийск">' +
     '<p id="nPrev" class="hint" style="padding:12px 0 0"></p><div id="nErr"></div>' +
     '<button class="btn acc full" id="nOk" style="margin-top:10px">Создать папку заказа</button></div>';
-  const clean = s => s.replace(/[\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim();
-  const fname = () => {
-    const c = clean($('nCust').value), ob = clean($('nObj').value);
-    return ($('nYm').value.trim() + ' ' + (c && ob ? c + ' — ' + ob : (c || ob))).trim().replace(/\.+$/, '');
-  };
+  const fname = () => buildName($('nYm').value, $('nCust').value, $('nObj').value, $('nCity').value);
   const upd = () => { $('nPrev').textContent = 'Папка: ' + $('nDir').value + ' / ' + fname(); };
-  ['nDir','nYm','nCust','nObj'].forEach(id => $(id).oninput = upd); upd();
+  ['nDir','nYm','nCust','nObj','nCity'].forEach(id => $(id).oninput = upd); upd();
   $('nOk').onclick = async () => {
     if (!/^\d{4}-\d{2}$/.test($('nYm').value.trim())) { $('nErr').innerHTML = '<div class="err">Месяц пишите так: 2026-12</div>'; return; }
-    if (!clean($('nCust').value) && !clean($('nObj').value)) { $('nErr').innerHTML = '<div class="err">Укажите заказчика или объект</div>'; return; }
+    if (!cleanN($('nCust').value) && !cleanN($('nObj').value)) { $('nErr').innerHTML = '<div class="err">Укажите заказчика или объект</div>'; return; }
     const dirPath = ROOT + '/' + $('nDir').value, path = dirPath + '/' + fname();
     $('nOk').textContent = 'Создаю…';
     try {
@@ -865,9 +942,11 @@ $('main').addEventListener('click', e => {
   if (t.id === 'selAll') { const all = S.order.files.map(f => f.path); S.sel = S.sel.size === all.length ? new Set() : new Set(all); renderOrder(); return; }
   if (t.id === 'delOrder') { deleteOrder(); return; }
   if (t.id === 'goMeasure') { openMeasure(S.order); return; }
+  if (t.id === 'goRename') { renameOrder(S.order); return; }
 });
 $('bar').addEventListener('click', e => { if (e.target.id === 'delSel') deleteSelected(); });
 window.addEventListener('popstate', () => {
+  if (S.view === 'rename' && S.order) { S.view = 'order'; renderOrder(); return; }
   if (S.view === 'measure' && S.order) {
     const o = S.order; S.view = 'order'; $('bar').classList.add('hidden');
     renderOrder();
