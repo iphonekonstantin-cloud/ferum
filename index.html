@@ -96,6 +96,7 @@
   .xdel{width:40px;height:44px;border:1px solid #e0a39c;background:#fff;color:#b03a2e;border-radius:10px;font-size:16px}
   .card textarea{width:100%;padding:10px 12px;border:1px solid #c7cdd4;border-radius:10px;font-size:16px;font-family:inherit}
   .card label.photo{display:flex;align-items:center;justify-content:center;margin:0;font-size:15px;color:#1d2229;height:50px}
+  a.btn.ya{display:flex;align-items:center;justify-content:center;margin-top:10px;height:50px;font-size:17px;font-weight:700;background:#fff;border:2px solid #fc3f1d;color:#1d2229;text-decoration:none}
   #toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 80px);transform:translateX(-50%);background:#23282f;color:#fff;padding:10px 16px;border-radius:20px;font-size:14px;z-index:20;max-width:90%;text-align:center}
   #dlg{position:fixed;inset:0;background:rgba(20,24,29,.55);z-index:15;display:flex;align-items:flex-end}
   #dlg .box{background:#fff;width:100%;border-radius:16px 16px 0 0;padding:18px 16px calc(env(safe-area-inset-bottom) + 16px)}
@@ -294,9 +295,35 @@ async function loadFiles(o) {
   o.files = files; count(o);
 }
 
+// ---------- быстрый старт: список заказов хранится в памяти телефона ----------
+function saveCache() {
+  if (!data) return;
+  const strip = o => ({ folderName: o.folderName, path: o.path, dir: o.dir, ym: o.ym, hasDate: o.hasDate, title: o.title, cust: o.cust,
+    mod: +o.mod, special: o.special, counts: o.counts || null, dates: o.dates || null, isWork: !!o.isWork,
+    fileCount: o.files ? o.files.length : (o.fileCount == null ? null : o.fileCount) });
+  try { store.set('cache', JSON.stringify({ root: ROOT, dirs: data.dirs, orders: data.orders.map(strip), specials: data.specials.map(strip) })); } catch (e) {}
+}
+function loadCache() {
+  try {
+    const c = JSON.parse(store.get('cache', 'null'));
+    if (!c || c.root !== ROOT) return null;
+    const fix = o => { o.mod = new Date(o.mod); o.files = null; return o; };
+    c.orders.forEach(fix); c.specials.forEach(fix);
+    return c;
+  } catch (e) { return null; }
+}
+const fileCount = o => o.files ? o.files.length : (o.fileCount == null ? null : o.fileCount);
+function setBusy(on) { const el = document.querySelector('header .sb'); if (el && S.view === 'home') el.textContent = on ? 'обновляю…' : 'металлоконструкции · заказы'; }
+
+// ---------- открыть в Яндекс Диске (приложение или сайт) ----------
+const relOf = p => p.replace(/^disk:\//, '');
+const yaFolderUrl = p => 'https://disk.yandex.ru/client/disk/' + relOf(p).split('/').map(encodeURIComponent).join('/');
+const yaFileUrl = (folder, file) => yaFolderUrl(folder) + '?idApp=client&dialog=slider&idDialog=' + encodeURIComponent('/disk/' + relOf(file));
+
 async function scan() {
   if (loading) return;
   loading = true;
+  setBusy(true);
   try {
     const top = await listDir(ROOT);
     const d = { dirs: [], orders: [], specials: [] };
@@ -314,7 +341,10 @@ async function scan() {
     // перенести уже известные файлы, чтобы не мигало
     if (data) {
       const old = {}; for (const o of data.orders.concat(data.specials)) old[o.path] = o;
-      for (const o of d.orders.concat(d.specials)) if (old[o.path] && old[o.path].files) { o.files = old[o.path].files; o.counts = old[o.path].counts; }
+      for (const o of d.orders.concat(d.specials)) {
+        const p = old[o.path]; if (!p) continue;
+        o.files = p.files || null; o.counts = p.counts; o.dates = p.dates; o.isWork = p.isWork; o.fileCount = fileCount(p);
+      }
     }
     data = d;
     render();
@@ -323,10 +353,12 @@ async function scan() {
       try { await loadFiles(o); } catch (e) { o.files = o.files || []; if (!o.counts) count(o); }
       if (S.view === 'home') renderList(); else if (S.view === 'order' && S.order && S.order.path === o.path) { S.order = o; renderOrder(); }
     }), 6);
+    saveCache();
   } catch (e) {
     showError(e);
   } finally {
     loading = false;
+    setBusy(false);
   }
 }
 
@@ -381,14 +413,14 @@ function renderList() {
       (o.cust ? '<div class="ic">' + esc(o.cust) + '</div>' : '') +
       (ti ? '<div class="term" style="color:' + ti.color + '">' + esc(ti.text) + '</div>' : '') +
       '<div class="im"><span style="color:' + c + ';font-weight:700">' + esc(o.dir) + '</span>' +
-      (o.files ? ' · файлов: ' + o.files.length : ' · …') + '</div></div>');
+      (fileCount(o) != null ? ' · файлов: ' + fileCount(o) : '') + '</div></div>');
   };
   if (work.length) { h.push('<div class="grp">В работе · ' + work.length + '</div>'); work.forEach(one); }
   if (rest.length) { h.push('<div class="grp">Замеры и предложения · не в работе</div>'); rest.forEach(one); }
   if (data.specials.length) {
     h.push('<div class="grp">Служебные папки</div>');
     data.specials.forEach(o => h.push('<div class="item" data-p="' + esc(o.path) + '" style="border-left-color:#9aa3ad"><div class="it">' +
-      esc(o.folderName.replace(/^_/, '').replace(/\s*\(.*$/, '')) + '</div><div class="im">' + (o.files ? 'файлов: ' + o.files.length : '…') + '</div></div>'));
+      esc(o.folderName.replace(/^_/, '').replace(/\s*\(.*$/, '')) + '</div><div class="im">' + (fileCount(o) != null ? 'файлов: ' + fileCount(o) : '') + '</div></div>'));
   }
   box.innerHTML = h.join('');
 }
@@ -437,11 +469,12 @@ function renderOrder() {
   if (o.cust) meta.push(esc(o.cust));
   if (!o.special) meta.push('<span style="color:' + c + ';font-weight:700">' + esc(o.dir) + '</span>');
   if (!o.special && o.hasDate) meta.push(esc(fmtMon(o.ym)));
-  if (o.files) meta.push('файлов: ' + o.files.length);
+  if (fileCount(o) != null) meta.push('файлов: ' + fileCount(o));
   const ti = o.isWork ? termInfo(o) : null;
-  if (o.files && !o.isWork && !o.special) meta.push('<b style="color:#8a939d">не в работе</b>');
+  if (fileCount(o) != null && !o.isWork && !o.special) meta.push('<b style="color:#8a939d">не в работе</b>');
   if (ti) meta.push('<b style="color:' + ti.color + '">' + esc(ti.text) + '</b>');
   h.push('<div class="ohead" style="border-left-color:' + c + '"><div class="t">' + esc(o.special ? o.folderName : o.title) + '</div><div class="m">' + meta.join(' · ') + '</div></div>');
+  h.push('<a class="btn full ya" href="' + esc(yaFolderUrl(o.path)) + '" target="_blank" rel="noopener">📂 Открыть файлы в Яндекс Диске</a>');
   if (!o.special) h.push('<button class="btn acc full" id="goMeasure" style="margin-top:10px;height:50px;font-size:17px">📏 Замер на объекте</button>');
   h.push('<div class="tabs">');
   TABS.forEach(([k, t]) => {
@@ -451,7 +484,7 @@ function renderOrder() {
   });
   h.push('<button class="tab del' + (S.tab === 'delete' ? ' on' : '') + '" data-t="delete">Удаление</button></div>');
 
-  if (!o.files) { h.push('<div class="msg">Загружаю файлы…</div>'); $('main').innerHTML = h.join(''); return; }
+  if (!o.files) { h.push('<div class="msg">Загружаю список файлов…<br><small>Файлы уже можно открыть кнопкой «Открыть файлы в Яндекс Диске».</small></div>'); $('main').innerHTML = h.join(''); return; }
 
   if (S.tab === 'delete') {
     const fs = o.files.slice().sort((a, b) => a.cat === b.cat ? b.mod - a.mod : TABS.findIndex(t => t[0] === a.cat) - TABS.findIndex(t => t[0] === b.cat));
@@ -471,11 +504,11 @@ function renderOrder() {
     const fs = o.files.filter(f => f.cat === S.tab).sort((a, b) => b.mod - a.mod);
     if (!fs.length) h.push('<div class="msg">Здесь пока пусто.<br>Положите файл в папку заказа на компьютере — он появится здесь после синхронизации Яндекс Диска.</div>');
     else h.push('<div class="files">' + fs.map(f => {
-      return '<a class="f" data-f="' + esc(f.path) + '" href="#">' +
+      return '<a class="f" href="' + esc(yaFileUrl(o.path, f.path)) + '" target="_blank" rel="noopener">' +
         '<span class="ext" style="background:' + extColor(f.ext) + '">' + esc((f.ext || '—').toUpperCase().slice(0, 5)) + '</span>' +
         '<div class="fn"><div class="n">' + esc(f.name) + '</div><div class="s">' + (f.sub ? esc(f.sub) + ' · ' : '') + fmtDate(f.mod) + ' · ' + fmtSize(f.size) + '</div></div><span class="chev">›</span></a>';
     }).join('') + '</div>');
-    if (fs.some(f => f.ext === 'skp')) h.push('<div class="hint">Файлы SketchUp (.skp) на iPhone открываются в приложении SketchUp Viewer, если оно установлено.</div>');
+    h.push('<div class="hint">Файлы открываются в Яндекс Диске. Чтобы они были в телефоне и без интернета — в приложении Яндекс Диск отметьте папку Claude «Офлайн».</div>');
   }
   $('main').innerHTML = h.join('');
 }
@@ -815,7 +848,8 @@ $('main').addEventListener('click', e => {
   const t = e.target;
   const it = t.closest('.item'); if (it) { const o = findOrder(it.dataset.p); if (o) openOrder(o); return; }
   const tb = t.closest('.tab'); if (tb) { S.tab = tb.dataset.t; renderOrder(); return; }
-  const a = t.closest('a.f');
+  if (t.closest('a.f') || t.closest('a.ya')) return;   // ссылки на Яндекс Диск открываются сами
+  const a = null;
   if (a) {
     // Ссылка Яндекса на скачивание одноразовая — на каждое нажатие берём новую
     e.preventDefault();
@@ -858,6 +892,7 @@ document.addEventListener('visibilitychange', () => {
   if (p.get('access_token')) { TOKEN = p.get('access_token'); store.set('token', TOKEN); ROOT = store.get('root', ROOT); toast('Вход выполнен', 2000); }
   else if (p.get('error')) { setTimeout(() => toast('Вход отменён или не удался', 3000), 300); }
 })();
+if (TOKEN) data = loadCache();
 render();
 if (TOKEN) scan();
 }
